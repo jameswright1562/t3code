@@ -431,6 +431,15 @@ import {
   HarnessMemoryError,
 } from "./harnessMemory.ts";
 import {
+  HarnessMcpAuthCancelInput,
+  HarnessMcpAuthError,
+  HarnessMcpAuthRevokeInput,
+  HarnessMcpAuthStartInput,
+  HarnessMcpAuthStartResult,
+  HarnessMcpAuthStatus,
+  HarnessMcpAuthStatusInput,
+} from "./harnessMcpAuth.ts";
+import {
   HarnessPlan,
   HarnessPlanReadInput,
   HarnessPlanCreateInput,
@@ -481,6 +490,10 @@ export const WS_METHODS = {
   harnessCheckpointHistory: "harness.checkpoint.history",
   harnessCheckpointVerifyGit: "harness.checkpoint.verifyGit",
   harnessCheckpointRecover: "harness.checkpoint.recover",
+  harnessMcpAuthStatus: "harness.mcpAuth.status",
+  harnessMcpAuthStart: "harness.mcpAuth.start",
+  harnessMcpAuthCancel: "harness.mcpAuth.cancel",
+  harnessMcpAuthRevoke: "harness.mcpAuth.revoke",
 
   mcpAppsCallTool: "mcpApps.callTool",
   mcpAppsToolInfo: "mcpApps.toolInfo",
@@ -715,6 +728,26 @@ const WsHarnessPlanInterruptRpc = Rpc.make(WS_METHODS.harnessPlanInterrupt, {
   payload: HarnessPlanInterruptInput,
   success: Schema.Boolean,
   error: Schema.Union([HarnessPlanError, EnvironmentAuthorizationError]),
+});
+const WsHarnessMcpAuthStatusRpc = Rpc.make(WS_METHODS.harnessMcpAuthStatus, {
+  payload: HarnessMcpAuthStatusInput,
+  success: HarnessMcpAuthStatus,
+  error: Schema.Union([HarnessMcpAuthError, EnvironmentAuthorizationError]),
+});
+const WsHarnessMcpAuthStartRpc = Rpc.make(WS_METHODS.harnessMcpAuthStart, {
+  payload: HarnessMcpAuthStartInput,
+  success: HarnessMcpAuthStartResult,
+  error: Schema.Union([HarnessMcpAuthError, EnvironmentAuthorizationError]),
+});
+const WsHarnessMcpAuthCancelRpc = Rpc.make(WS_METHODS.harnessMcpAuthCancel, {
+  payload: HarnessMcpAuthCancelInput,
+  success: Schema.Boolean,
+  error: Schema.Union([HarnessMcpAuthError, EnvironmentAuthorizationError]),
+});
+const WsHarnessMcpAuthRevokeRpc = Rpc.make(WS_METHODS.harnessMcpAuthRevoke, {
+  payload: HarnessMcpAuthRevokeInput,
+  success: HarnessMcpAuthStatus,
+  error: Schema.Union([HarnessMcpAuthError, EnvironmentAuthorizationError]),
 });
 const WsHarnessPlanLeasesRpc = Rpc.make(WS_METHODS.harnessPlanLeases, {
   payload: HarnessPlanReadInput,
@@ -2218,6 +2251,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsHarnessCheckpointHistoryRpc,
   WsHarnessCheckpointVerifyGitRpc,
   WsHarnessCheckpointRecoverRpc,
+  WsHarnessMcpAuthStatusRpc,
+  WsHarnessMcpAuthStartRpc,
+  WsHarnessMcpAuthCancelRpc,
+  WsHarnessMcpAuthRevokeRpc,
   WsServerGetConfigRpc,
   WsServerRefreshProvidersRpc,
   WsServerUpdateProviderRpc,

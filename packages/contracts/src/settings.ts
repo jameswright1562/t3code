@@ -21,6 +21,7 @@ import {
   TrimmedString,
 } from "./baseSchemas.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
+import { HarnessMcpAuthConfig } from "./harnessMcpAuth.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { SettingsSecretValue } from "./settingsSecretValue.ts";
@@ -1346,6 +1347,11 @@ export const HarnessMcpServerConfig = Schema.Struct({
   providerInstanceIds: Schema.Array(ProviderInstanceId),
   projectIds: Schema.Array(ProjectId),
   allowedTools: Schema.Array(Schema.String),
+  /**
+   * How the environment authenticates to this server. Absent keeps the old behaviour: no
+   * credentials are sent, so a server that demands them fails as unauthenticated.
+   */
+  auth: Schema.optionalKey(HarnessMcpAuthConfig),
 });
 export type HarnessMcpServerConfig = typeof HarnessMcpServerConfig.Type;
 

@@ -678,6 +678,15 @@ class EnvironmentMcpOAuthHttpApi extends HttpApiGroup.make("mcpOAuth")
     }),
   ) {}
 
+/**
+ * The one manual sign-in callback the environment serves for upstream MCP servers. It carries no
+ * payload schema on purpose: the handler reads `code`/`state` itself so a malformed query is a
+ * fixed response instead of a decoder error that repeats the query.
+ */
+class EnvironmentMcpUpstreamOAuthHttpApi extends HttpApiGroup.make("mcpUpstreamOAuth").add(
+  HttpApiEndpoint.get("callback", "/oauth/upstream/callback"),
+) {}
+
 const EnvironmentOrchestrationThreadSnapshotParams = Schema.Struct({
   threadId: ThreadId,
 });
@@ -1017,6 +1026,7 @@ export class EnvironmentHttpApi extends HttpApi.make("environment")
   .add(EnvironmentMetadataHttpApi)
   .add(EnvironmentAuthHttpApi)
   .add(EnvironmentMcpOAuthHttpApi)
+  .add(EnvironmentMcpUpstreamOAuthHttpApi)
   .add(EnvironmentOrchestrationHttpApi)
   .add(EnvironmentPullRequestsHttpApi)
   .add(EnvironmentProjectsHttpApi)

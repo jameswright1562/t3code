@@ -51,6 +51,31 @@ describe("harness native run cap settings", () => {
       1000,
     );
     expect(() => decodeServerSettingsPatch({ harnessMaxRunsPerThread: -1 })).toThrow();
+    const plainServer = {
+      name: "GitHub",
+      enabled: true,
+      transport: "http",
+      url: "https://mcp.example.org/mcp",
+      command: "",
+      args: [],
+      cwd: "",
+      providerInstanceIds: [],
+      projectIds: [],
+      allowedTools: [],
+    } as const;
+    // Settings written before sign-in existed must keep decoding unchanged.
+    expect(
+      decodeServerSettings({ harnessMcpServers: { github: plainServer } }).harnessMcpServers.github
+        ?.auth,
+    ).toBeUndefined();
+    expect(
+      decodeServerSettings({
+        harnessMcpServers: {
+          github: { ...plainServer, auth: { kind: "upstream-oauth" } },
+        },
+      }).harnessMcpServers.github?.auth,
+    ).toEqual({ kind: "upstream-oauth" });
+
     expect(() => decodeServerSettingsPatch({ harnessMaxRunsPerThread: 1.25 })).toThrow();
     expect(() => decodeServerSettingsPatch({ harnessMaxRunsPerThread: 1001 })).toThrow();
   });

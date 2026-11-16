@@ -25,6 +25,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as SharedMcpClientCache from "./SharedMcpClientCache.ts";
 import * as SharedMcpConnector from "./SharedMcpConnector.ts";
 import * as SharedMcpFailure from "./SharedMcpFailure.ts";
+import * as SharedMcpOAuth from "./SharedMcpOAuth.ts";
 import * as SharedMcpService from "./SharedMcpService.ts";
 
 const threadId = ThreadId.make("thread-shared-mcp-test");
@@ -81,6 +82,7 @@ const fakeConnector = (options: {
   readonly slow?: Deferred.Deferred<void>;
 }) => {
   const connections: Array<string> = [];
+  const targets: Array<SharedMcpConnector.SharedMcpTarget> = [];
   const calls: Array<{ tool: string; arguments: unknown }> = [];
   const layer = Layer.succeed(
     SharedMcpConnector.SharedMcpConnector,
@@ -88,6 +90,7 @@ const fakeConnector = (options: {
       connect: (target) =>
         Effect.gen(function* () {
           connections.push(target.serverId);
+          targets.push(target);
           if (options.connected !== undefined) {
             yield* Deferred.succeed(options.connected, void 0);
           }
@@ -129,7 +132,7 @@ const fakeConnector = (options: {
         }),
     }),
   );
-  return { layer, connections, calls };
+  return { layer, connections, targets, calls };
 };
 
 const shell = (worktreePath: string | null) => ({
@@ -138,14 +141,35 @@ const shell = (worktreePath: string | null) => ({
   worktreePath,
 });
 
+/** No keychain and no network: an unexpected call is a test failure, not a silent pass. */
+const fakeOAuth = (
+  authorize: SharedMcpOAuth.SharedMcpOAuthShape["authorize"] = () =>
+    Effect.die("authorize is not used by this test"),
+) =>
+  Layer.succeed(
+    SharedMcpOAuth.SharedMcpOAuth,
+    SharedMcpOAuth.SharedMcpOAuth.of({
+      status: () => Effect.die("status is not used by this test"),
+      start: () => Effect.die("start is not used by this test"),
+      complete: () => Effect.die("complete is not used by this test"),
+      failPending: () => Effect.die("failPending is not used by this test"),
+      cancel: () => Effect.die("cancel is not used by this test"),
+      revoke: () => Effect.die("revoke is not used by this test"),
+      authorize,
+      changes: Stream.empty,
+    }),
+  );
+
 const layerTest = (input: {
   readonly settingsRef: Ref.Ref<ReturnType<typeof settings>>;
   readonly connector: ReturnType<typeof fakeConnector>;
   readonly shell?: ReturnType<typeof shell> | null;
   readonly changes?: Stream.Stream<ReturnType<typeof settings>>;
+  readonly authorize?: SharedMcpOAuth.SharedMcpOAuthShape["authorize"];
 }) =>
   SharedMcpService.layer.pipe(
     Layer.provide(input.connector.layer),
+    Layer.provide(fakeOAuth(input.authorize)),
     Layer.provide(
       Layer.mock(ServerSettings.ServerSettingsService)({
         getSettings: Ref.get(input.settingsRef),
@@ -564,5 +588,95 @@ it.effect("hides an endpoint path that looks like it holds a credential", () =>
       service.list(invocation, {}),
     );
     expect(result.servers[0]?.endpoint).toBe("https://mcp.example.org");
+  }),
+);
+
+it.effect("keeps a metadata-only list away from the credential store", () =>
+  Effect.gen(function* () {
+    const settingsRef = yield* Ref.make(
+      settings({ signedIn: server({ auth: { kind: "upstream-oauth" } }) }),
+    );
+    const connector = fakeConnector({});
+    // The default fake dies on authorize: reading the keychain here would fail the test.
+    const result = yield* withService({ settingsRef, connector }, (service) =>
+      service.list(invocation, {}),
+    );
+
+    expect(result.servers.map((entry) => entry.status)).toEqual(["untested"]);
+    expect(connector.connections).toEqual([]);
+  }),
+);
+
+it.effect("reports needs_auth without opening a connection when a sign-in is missing", () =>
+  Effect.gen(function* () {
+    const settingsRef = yield* Ref.make(
+      settings({ signedIn: server({ auth: { kind: "upstream-oauth" } }) }),
+    );
+    const connector = fakeConnector({});
+    const result = yield* withService(
+      {
+        settingsRef,
+        connector,
+        authorize: () => Effect.succeed({ _tag: "unavailable", reason: "needs_sign_in" } as const),
+      },
+      (service) => service.list(invocation, { probe: true, serverId: "signedIn" }),
+    );
+
+    expect(result.servers[0]?.status).toBe("needs_auth");
+    expect(result.servers[0]?.note).toContain("Sign in from Settings");
+    expect(connector.connections).toEqual([]);
+  }),
+);
+
+it.effect("reports needs_auth when a refreshed credential is already dead", () =>
+  Effect.gen(function* () {
+    const settingsRef = yield* Ref.make(
+      settings({ signedIn: server({ auth: { kind: "upstream-oauth" } }) }),
+    );
+    const connector = fakeConnector({ tools: [tool("search")] });
+    const result = yield* withService(
+      {
+        settingsRef,
+        connector,
+        authorize: () => Effect.succeed({ _tag: "unavailable", reason: "expired" } as const),
+      },
+      (service) => service.list(invocation, { probe: true, serverId: "signedIn" }),
+    );
+
+    expect(result.servers[0]?.status).toBe("needs_auth");
+    expect(result.servers[0]?.note).toContain("expired");
+    // A dead token never opens a socket, so nothing upstream saw a request.
+    expect(connector.connections).toEqual([]);
+    expect(connector.calls).toEqual([]);
+  }),
+);
+
+it.effect("connects with the signed-in credential and never repeats it in the result", () =>
+  Effect.gen(function* () {
+    const settingsRef = yield* Ref.make(
+      settings({ signedIn: server({ auth: { kind: "upstream-oauth" } }) }),
+    );
+    const connector = fakeConnector({});
+    const result = yield* withService(
+      {
+        settingsRef,
+        connector,
+        authorize: () =>
+          Effect.succeed({
+            _tag: "bearer",
+            headerValue: "Bearer header-that-must-not-leak",
+            credentialGeneration: "generation-1",
+            expiresAtMs: 1_000_000,
+          } as const),
+      },
+      (service) => service.list(invocation, { probe: true, serverId: "signedIn" }),
+    );
+
+    const [target] = connector.targets;
+    expect(target?.authorizationHeader).toBe("Bearer header-that-must-not-leak");
+    expect(target?.credentialIdentity).toBe("generation-1");
+    expect(result.servers[0]?.status).toBe("available");
+    expect(JSON.stringify(result)).not.toContain("header-that-must-not-leak");
+    expect(JSON.stringify(result)).not.toContain("generation-1");
   }),
 );

@@ -18,6 +18,7 @@ import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import * as SharedMcpConnector from "../../SharedMcpConnector.ts";
+import * as SharedMcpOAuthTestkit from "../../SharedMcpOAuth.testkit.ts";
 
 const threadId = ThreadId.make("thread-shared-mcp-toolkit-test");
 const environmentId = EnvironmentId.make("environment-shared-mcp-toolkit-test");
@@ -80,6 +81,8 @@ const layerTest = (input: {
         getById: () => Effect.succeedNone,
       }),
     ),
+    // No keychain and no network: a call here would be a bug in the metadata-only path.
+    Layer.provide(SharedMcpOAuthTestkit.layerFake()),
     Layer.provide(NodeServices.layer),
   );
 

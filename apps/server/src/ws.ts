@@ -4,6 +4,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as AgentHarnessMemory from "./memory/AgentMemory.ts";
 import * as HarnessPlanStore from "./orchestration-v2/HarnessPlanStore.ts";
+import * as SharedMcpOAuth from "./mcp/SharedMcpOAuth.ts";
 import {
   matchingActiveHarnessRun,
   renderHarnessStepPrompt,
@@ -1463,6 +1464,7 @@ export const layerWsRpc = (
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const secretRequests = yield* SecretRequests.SecretRequests;
       const guestShares = yield* GuestShareService.GuestShareService;
+      const sharedMcpOAuth = yield* SharedMcpOAuth.SharedMcpOAuth;
       const pullRequests = yield* PullRequestService.PullRequestService;
       const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
       const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
@@ -2428,6 +2430,11 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.getWebhookDelivery(input)),
           ),
+        // Sign-in is only ever started from the settings UI, never by an agent or a gateway call.
+        [WS_METHODS.harnessMcpAuthStatus]: (input) => sharedMcpOAuth.status(input),
+        [WS_METHODS.harnessMcpAuthStart]: (input) => sharedMcpOAuth.start(input),
+        [WS_METHODS.harnessMcpAuthCancel]: (input) => sharedMcpOAuth.cancel(input),
+        [WS_METHODS.harnessMcpAuthRevoke]: (input) => sharedMcpOAuth.revoke(input),
         // Read and mutation scopes are checked against the trusted thread projection.
         // oxlint-disable-next-line t3code/prefer-effect-fn -- Single-use RpcGroup handler receives contextual error types from its contract.
         [WS_METHODS.harnessPlanRead]: (input) =>

@@ -14,6 +14,7 @@ import { validateHarnessMcpServer } from "@t3tools/shared/harnessMcp";
 
 import * as ServerSettings from "../serverSettings.ts";
 import * as SharedMcpConnector from "./SharedMcpConnector.ts";
+import * as SharedMcpOAuth from "./SharedMcpOAuth.ts";
 import type { SharedMcpFailure } from "./SharedMcpFailure.ts";
 
 /** Idle connections close after this long without a call, or on shutdown. */
@@ -21,7 +22,10 @@ export const IDLE_TTL_MS = 5 * 60_000;
 
 const sha256 = (value: string) => NodeCrypto.createHash("sha256").update(value).digest("hex");
 
-/** The configured server alone: no per-thread cwd and no credential identity. */
+/**
+ * The configured server alone: no per-thread cwd and no credential identity. The auth kind is
+ * included, because turning sign-in on or off changes which credential the connection may use.
+ */
 export const configuredServerDigest = (serverId: string, server: HarnessMcpServerConfig) =>
   sha256(
     JSON.stringify([
@@ -31,6 +35,7 @@ export const configuredServerDigest = (serverId: string, server: HarnessMcpServe
       server.command,
       [...server.args],
       server.cwd,
+      server.auth?.kind ?? "none",
     ]),
   );
 
@@ -77,6 +82,7 @@ export class SharedMcpClientCache extends Context.Service<
 const make = Effect.fn("SharedMcpClientCache.make")(function* () {
   const connector = yield* SharedMcpConnector.SharedMcpConnector;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const oauth = yield* SharedMcpOAuth.SharedMcpOAuth;
   const entries = yield* Ref.make<ReadonlyMap<string, Entry>>(new Map());
   const lock = yield* Semaphore.make(1);
 
@@ -137,6 +143,37 @@ const make = Effect.fn("SharedMcpClientCache.make")(function* () {
       yield* Effect.forEach(expired, close, { discard: true });
     },
     (effect) => effect.pipe(lock.withPermits(1)),
+  );
+
+  /**
+   * A rotated or revoked credential retires every connection for that server. In-flight calls keep
+   * their client until they finish, so a retirement never closes a connection under a caller.
+   */
+  const retireServer = Effect.fn("SharedMcpClientCache.retireServer")(
+    function* (serverId: string) {
+      const now = yield* Clock.currentTimeMillis;
+      const live = new Map<string, Entry>();
+      const retiring: Array<Entry> = [];
+      for (const entry of (yield* Ref.get(entries)).values()) {
+        if (entry.serverId !== serverId) {
+          live.set(entry.key, entry);
+          continue;
+        }
+        const retired = { ...entry, retired: true, lastUsedAt: now };
+        live.set(entry.key, retired);
+        if (retired.inFlight === 0) retiring.push(retired);
+      }
+      yield* Ref.set(entries, live);
+      yield* Effect.forEach(retiring, close, { discard: true });
+    },
+    (effect) => effect.pipe(lock.withPermits(1)),
+  );
+
+  // The service buffers its changes from construction, so a rotation published during startup is
+  // still delivered to this drain instead of being lost.
+  yield* oauth.changes.pipe(
+    Stream.runForEach((change) => retireServer(change.serverId)),
+    Effect.forkScoped,
   );
 
   const changes = yield* settings.subscribeChanges;

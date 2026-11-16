@@ -1,10 +1,16 @@
 import { useState } from "react";
 import { validateHarnessMcpServer } from "@t3tools/shared/harnessMcp";
-import type { HarnessMcpServerConfig, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import type {
+  HarnessMcpAuthConfig,
+  HarnessMcpServerConfig,
+  ProjectId,
+  ProviderInstanceId,
+} from "@t3tools/contracts";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { serverEnvironment } from "~/state/server";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
+import { HarnessMcpAuthControls } from "./HarnessMcpAuthControls";
 import { SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { requestConfirmDialog } from "~/confirmDialog";
@@ -27,6 +33,7 @@ export function HarnessMcpSettings() {
   const [projectScope, setProjectScope] = useState<"selected" | "all">("selected");
   const [existingProjectIds, setExistingProjectIds] = useState<string[]>([]);
   const [allowedTools, setAllowedTools] = useState("");
+  const [auth, setAuthKind] = useState<HarnessMcpAuthConfig | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const availableProviderIds = Array.from(
@@ -53,6 +60,7 @@ export function HarnessMcpSettings() {
     setExistingProjectIds([]);
     setProjectScope("selected");
     setAllowedTools("");
+    setAuthKind(undefined);
   };
   const edit = (serverId: string, config: HarnessMcpServerConfig) => {
     setEditingId(serverId);
@@ -68,6 +76,8 @@ export function HarnessMcpSettings() {
     setProjectScope(config.projectIds.length === 0 ? "all" : "selected");
     setExistingProjectIds([...config.projectIds]);
     setAllowedTools(config.allowedTools.join(", "));
+    // Sign-in settings survive an unrelated edit; the credential itself lives in the keychain.
+    setAuthKind(config.auth);
     setMessage(null);
   };
 
@@ -135,6 +145,7 @@ export function HarnessMcpSettings() {
         .split(",")
         .map((v) => v.trim())
         .filter(Boolean),
+      ...(transport === "http" && auth !== undefined ? { auth } : {}),
     };
     const validationError = validateHarnessMcpServer(nextId, entry);
     if (validationError !== null) {
@@ -163,6 +174,35 @@ export function HarnessMcpSettings() {
     }
     setBusy(false);
   };
+  /**
+   * Sign-in is a per-server setting, so this writes that server's whole entry and leaves the rest of
+   * the configuration untouched. Nothing here starts a flow.
+   */
+  const saveAuth = async (
+    serverId: string,
+    config: HarnessMcpServerConfig,
+    next: HarnessMcpAuthConfig | undefined,
+  ) => {
+    if (target === null) return;
+    const { auth: _current, ...rest } = config;
+    const entry: HarnessMcpServerConfig = next === undefined ? rest : { ...rest, auth: next };
+    setBusy(true);
+    try {
+      const result = await update({
+        environmentId: target.environmentId,
+        input: { patch: { harnessMcpServers: { [serverId]: entry } } },
+      });
+      setMessage(
+        result._tag === "Success"
+          ? "MCP sign-in setting saved."
+          : "Could not save this server's sign-in setting. Check your permissions.",
+      );
+    } catch {
+      setMessage("The MCP sign-in setting could not be saved.");
+    }
+    setBusy(false);
+  };
+
   const remove = async (serverId: string) => {
     if (target === null) return;
     const approved = await requestConfirmDialog(
@@ -199,38 +239,46 @@ export function HarnessMcpSettings() {
         <div className="flex flex-col gap-4">
           <ul className="flex flex-col gap-2">
             {Object.entries(configured).map(([serverId, config]) => (
-              <li
-                key={serverId}
-                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">
-                    {config.name} ({serverId}) {config.enabled ? "" : "· disabled"}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {config.transport === "http" ? config.url : config.command}
-                    {" · "}
-                    {config.providerInstanceIds.join(", ")}
-                  </p>
+              <li key={serverId} className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {config.name} ({serverId}) {config.enabled ? "" : "· disabled"}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {config.transport === "http" ? config.url : config.command}
+                      {" · "}
+                      {config.providerInstanceIds.join(", ")}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => edit(serverId, config)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void remove(serverId)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex shrink-0 gap-1">
-                  <Button
-                    size="xs"
-                    variant="outline"
+                {config.transport === "http" && target !== null ? (
+                  <HarnessMcpAuthControls
+                    environmentId={target.environmentId}
+                    serverId={serverId}
+                    auth={config.auth}
                     disabled={busy}
-                    onClick={() => edit(serverId, config)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void remove(serverId)}
-                  >
-                    Delete
-                  </Button>
-                </div>
+                    onChange={(next) => void saveAuth(serverId, config, next)}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>

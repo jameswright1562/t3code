@@ -35,7 +35,13 @@ export interface SharedMcpTarget {
   readonly args: ReadonlyArray<string>;
   /** Already resolved by the caller: a configured cwd or the calling thread's checkout. */
   readonly cwd: string;
+  /** Opaque identity of the credential used, or `none`. Part of the cache key. */
   readonly credentialIdentity: string;
+  /**
+   * The bearer header for this connection, held in process memory only. Never part of the cache
+   * key, a result, an error or a log line.
+   */
+  readonly authorizationHeader?: string;
 }
 
 export interface SharedMcpUpstream {
@@ -70,7 +76,7 @@ const classify = (error: McpClientError): SharedMcpFailure => {
       return reason.status === 401 || reason.status === 407
         ? failure(
             "needs_auth",
-            "This server requires authentication. T3 does not send credentials to shared MCP servers yet.",
+            "This server requires authentication that is missing or no longer valid. Sign in from Settings.",
             reason.status,
           )
         : failure("upstream_failed", "The server answered with an error status.", reason.status);
@@ -129,7 +135,13 @@ const make = Effect.fn("SharedMcpConnector.make")(function* () {
       protocol: PROTOCOL,
     };
     if (target.transport === "http") {
-      return McpClient.layerHttp({ ...options, url: target.url });
+      return McpClient.layerHttp({
+        ...options,
+        url: target.url,
+        ...(target.authorizationHeader === undefined
+          ? {}
+          : { headers: { authorization: target.authorizationHeader } }),
+      });
     }
     return McpClient.layerStdio({
       ...options,

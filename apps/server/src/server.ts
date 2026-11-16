@@ -151,6 +151,8 @@ import * as RelayDeliveryProof from "./scheduledTasks/RelayDeliveryProof.ts";
 import * as HeldHooksWaker from "./relay/HeldHooksWaker.ts";
 import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
+import * as SharedMcpOAuth from "./mcp/SharedMcpOAuth.ts";
+import * as SharedMcpOAuthHttp from "./mcp/oauth/SharedMcpOAuthHttp.ts";
 import {
   relayHookBaseUrl,
   ScheduledTaskWebhookOrigin,
@@ -778,11 +780,15 @@ const layerCommandReadiness = HttpRouter.middleware(
   { global: true },
 );
 
+// One instance for Settings/WebSocket status, the HTTP callback and the gateway.
+const layerSharedMcpOAuth = SharedMcpOAuth.layer;
+
 const layerMakeRoutes = Layer.mergeAll(
   Layer.mergeAll(
     HttpApiBuilder.layer(EnvironmentHttpApi).pipe(
       Layer.provide(AuthHttp.layer),
       Layer.provide(McpOAuthHttp.layer.pipe(Layer.provide(McpOAuth.layer))),
+      Layer.provide(SharedMcpOAuthHttp.layer),
       Layer.provide(CloudHttp.layer),
       Layer.provide(OrchestrationHttp.layer),
       Layer.provide(PullRequestHttp.layer),
@@ -1207,6 +1213,10 @@ const layerMakeServer = Layer.unwrap(
 
     return layerServerApplication.pipe(
       Layer.provide(CloudLink.layer.pipe(Layer.provideMerge(ConnectReachability.layer))),
+      // HttpApi handler requirements are satisfied here. Declared before the runtime services so
+      // they satisfy this layer, and memoized so one instance serves Settings/WebSocket status,
+      // the HTTP callback and the gateway.
+      Layer.provideMerge(layerSharedMcpOAuth),
       Layer.provideMerge(layerRuntimeServices),
       Layer.provideMerge(
         McpSessionRegistry.layer.pipe(

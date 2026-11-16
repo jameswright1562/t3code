@@ -16,6 +16,7 @@ import { DeviceService } from "../device/DeviceService.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
 import { GitWorkflowService } from "../git/GitWorkflowService.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
+import * as SharedMcpOAuthTestkit from "../mcp/SharedMcpOAuth.testkit.ts";
 import { PreviewAutomationBroker } from "../mcp/PreviewAutomationBroker.ts";
 import { SharedMcpService } from "../mcp/SharedMcpService.ts";
 import {
@@ -119,6 +120,7 @@ const codexAdditionalContext = () =>
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(toolHandlerServices),
+  Layer.provide(SharedMcpOAuthTestkit.layerFake()),
 );
 
 // Claude Code loads these tools up front instead of behind ToolSearch, outside this budget.

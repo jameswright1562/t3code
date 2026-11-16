@@ -17,6 +17,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as SharedMcpClientCache from "./SharedMcpClientCache.ts";
 import type { SharedMcpTarget } from "./SharedMcpConnector.ts";
+import * as SharedMcpOAuth from "./SharedMcpOAuth.ts";
 import { SharedMcpFailure } from "./SharedMcpFailure.ts";
 
 const MAX_SERVERS = 50;
@@ -118,6 +119,12 @@ export class SharedMcpService extends Context.Service<SharedMcpService, SharedMc
 ) {}
 
 const invalid = (message: string) => new SharedMcpFailure({ code: "invalid", message });
+
+/** Fixed text: the auth service's own message is never repeated here. */
+const needsAuth = new SharedMcpFailure({
+  code: "needs_auth",
+  message: "This server's sign-in is unavailable. Sign in from Settings.",
+});
 
 const byteLength = (text: string) => Buffer.byteLength(text, "utf8");
 
@@ -260,6 +267,7 @@ interface BaseSummary {
 
 const make = Effect.fn("SharedMcpService.make")(function* () {
   const cache = yield* SharedMcpClientCache.SharedMcpClientCache;
+  const oauth = yield* SharedMcpOAuth.SharedMcpOAuth;
   const threads = yield* ThreadManagementService.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const settingsService = yield* ServerSettings.ServerSettingsService;
@@ -353,8 +361,8 @@ const make = Effect.fn("SharedMcpService.make")(function* () {
       : undefined;
 
   /**
-   * The connection target for one server. An empty stdio cwd uses the calling
-   * thread's checkout, keeping the old native intent without the server cwd.
+   * The connection target for one server. An empty stdio cwd uses the calling thread's checkout, and
+   * a server configured for sign-in is authorized here first, before any connection opens.
    */
   const targetOf = (
     serverId: string,
@@ -362,14 +370,45 @@ const make = Effect.fn("SharedMcpService.make")(function* () {
     checkout: string | undefined,
   ): Effect.Effect<SharedMcpTarget, SharedMcpFailure> => {
     if (server.transport === "http") {
-      return Effect.succeed({
-        serverId,
-        transport: "http",
-        url: server.url,
-        command: "",
-        args: [],
-        cwd: checkout ?? "",
-        credentialIdentity: "none",
+      const auth = server.auth;
+      if (auth === undefined) {
+        return Effect.succeed({
+          serverId,
+          transport: "http",
+          url: server.url,
+          command: "",
+          args: [],
+          cwd: checkout ?? "",
+          credentialIdentity: "none",
+        });
+      }
+      if (auth.kind !== "upstream-oauth") {
+        return Effect.fail(invalid("This server's sign-in method is not supported."));
+      }
+      return Effect.gen(function* () {
+        const grant = yield* oauth
+          .authorize({ serverId, serverUrl: server.url })
+          .pipe(Effect.mapError(() => needsAuth));
+        // Configured sign-in never falls back to an anonymous connection.
+        if (grant._tag !== "bearer") {
+          return yield* new SharedMcpFailure({
+            code: "needs_auth",
+            message:
+              grant._tag === "unavailable" && grant.reason === "expired"
+                ? "This server's sign-in has expired. Sign in from Settings."
+                : "This server is configured for sign-in but has no usable credential. Sign in from Settings.",
+          });
+        }
+        return {
+          serverId,
+          transport: "http" as const,
+          url: server.url,
+          command: "",
+          args: [],
+          cwd: checkout ?? "",
+          credentialIdentity: grant.credentialGeneration,
+          authorizationHeader: grant.headerValue,
+        };
       });
     }
     const cwd = server.cwd.trim() === "" ? checkout : server.cwd;

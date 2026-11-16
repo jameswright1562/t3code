@@ -1291,6 +1291,26 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:harness:memory:export",
       tag: WS_METHODS.harnessMemoryExport,
     }),
+    harnessMcpAuthStatus: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:harness:mcp-auth:status",
+      // Status reads a local keychain entry, but a poll loop here would re-prompt for access.
+      idleTtlMs: 0,
+      staleTimeMs: 0,
+      execute: (input: EnvironmentRpcInput<typeof WS_METHODS.harnessMcpAuthStatus>) =>
+        requestGuarded(WS_METHODS.harnessMcpAuthStatus, input),
+    }),
+    harnessMcpAuthStart: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:harness:mcp-auth:start",
+      tag: WS_METHODS.harnessMcpAuthStart,
+    }),
+    harnessMcpAuthCancel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:harness:mcp-auth:cancel",
+      tag: WS_METHODS.harnessMcpAuthCancel,
+    }),
+    harnessMcpAuthRevoke: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:harness:mcp-auth:revoke",
+      tag: WS_METHODS.harnessMcpAuthRevoke,
+    }),
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:run-storage-cleanup",
       tag: WS_METHODS.serverRunStorageCleanup,

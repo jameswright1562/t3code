@@ -45,6 +45,17 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("keeps MCP upstream sign-in, which moves keychain credentials, behind settings write", () => {
+    for (const method of [
+      WS_METHODS.harnessMcpAuthStatus,
+      WS_METHODS.harnessMcpAuthStart,
+      WS_METHODS.harnessMcpAuthCancel,
+      WS_METHODS.harnessMcpAuthRevoke,
+    ]) {
+      expect(requiredScopeForRpcMethod(method)).toBe(AuthSettingsWriteScope);
+    }
+  });
+
   it("keeps triage, which seeds an agent that reads logs and the database, behind operate scope", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.serverPrepareTriage)).toBe(
       AuthOrchestrationOperateScope,

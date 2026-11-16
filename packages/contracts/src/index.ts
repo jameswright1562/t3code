@@ -76,3 +76,4 @@ export * from "./clientRpcPermissions.ts";
 
 export * from "./harnessMemory.ts";
 export * from "./harnessPlan.ts";
+export * from "./harnessMcpAuth.ts";

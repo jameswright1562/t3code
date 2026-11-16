@@ -14,6 +14,12 @@ export function validateHarnessMcpServer(
     return "Unsafe MCP server ID";
   }
   if (!server.name.trim()) return "MCP server name is required";
+  // Sign-in is defined for HTTP endpoints only; any other transport or unknown kind is refused
+  // rather than ignored, so a stored credential can never be skipped by accident.
+  if (server.auth !== undefined) {
+    if (server.transport !== "http") return "MCP sign-in is only supported for HTTP servers";
+    if (server.auth.kind !== "upstream-oauth") return "Unsupported MCP sign-in method";
+  }
   if (server.transport === "stdio") {
     if (
       !server.command.trim() ||

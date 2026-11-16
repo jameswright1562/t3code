@@ -116,6 +116,26 @@ describe("shared MCP provider routing", () => {
     expect(validateHarnessMcpServer("envSecret", registry.envSecret)).toMatch(/credential/);
   });
 
+  it("keeps MCP sign-in to HTTP servers with a known method", () => {
+    expect(validateHarnessMcpServer("signedIn", server({ auth: { kind: "upstream-oauth" } }))).toBe(
+      null,
+    );
+    expect(
+      validateHarnessMcpServer(
+        "stdioSignedIn",
+        server({ transport: "stdio", command: "bun", auth: { kind: "upstream-oauth" } }),
+      ),
+    ).toMatch(/HTTP/);
+    expect(
+      validateHarnessMcpServer("unknownMethod", {
+        ...server(),
+        auth: { kind: "client-credentials" },
+      } as unknown as ReturnType<typeof server>),
+    ).toMatch(/sign-in method/i);
+    // A server without sign-in keeps the old behaviour and stays valid.
+    expect(validateHarnessMcpServer("plain", server())).toBe(null);
+  });
+
   it("matches an allowlist exactly and treats an empty list as every tool", () => {
     expect(harnessMcpToolAllowed(server(), "anything")).toBe(true);
     const limited = server({ allowedTools: ["search", "read_file"] });
