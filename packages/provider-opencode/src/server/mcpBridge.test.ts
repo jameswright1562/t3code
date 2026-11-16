@@ -71,7 +71,7 @@ describe("OpenCode MCP bridge", () => {
       expect(yield* Fiber.join(fiber)).toBe("connected");
       expect(fake.lists).toHaveLength(3);
       expect(fake.lists[0]?.location.directory).toBe("/work");
-    }),
+    }).pipe(Effect.provide(TestClock.layer())),
   );
 
   it.effect("stops at the first final state instead of reconnecting it", () =>
@@ -89,7 +89,7 @@ describe("OpenCode MCP bridge", () => {
       yield* TestClock.adjust("2 seconds");
       expect(yield* Fiber.join(fiber)).toBe("pending");
       expect(fake.lists).toHaveLength(8);
-    }),
+    }).pipe(Effect.provide(TestClock.layer())),
   );
 
   it.effect("removes exactly the name it owns and tolerates a failure", () =>
