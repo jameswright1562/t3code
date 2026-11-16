@@ -69,6 +69,11 @@ const reply = (operation: string, data: unknown): ProviderReplayEntry => ({
   frame: { type: "sdk.response", operation, data },
 });
 const replyData = (operation: string, data: unknown) => reply(operation, { data });
+const listServers = (name: string, status: Record<string, unknown>): ProviderReplayEntry[] => [
+  out("GET /api/mcp", { body: undefined, "location[directory]": WORK }),
+  reply("GET /api/mcp", { location: { directory: WORK }, data: [{ name, status }] }),
+];
+
 const event = (
   type: string,
   data: Record<string, unknown>,
@@ -175,7 +180,9 @@ const withInstructions = (
       typeof entry.frame === "object" &&
       entry.frame !== null &&
       "operation" in entry.frame &&
-      ["mcp.add", "mcp.list", "mcp.remove"].includes(String(entry.frame.operation)),
+      ["mcp.add", "mcp.list", "mcp.remove", "GET /api/mcp"].includes(
+        String(entry.frame.operation),
+      ),
   );
   const at = after < 0 ? first : after + 1;
   const alreadyWritten =
@@ -3572,11 +3579,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       const { runtime, thread } = yield* resumed([
         add,
         reply("mcp.add", null),
-        out("mcp.list", { "location[directory]": WORK }),
-        replyData("mcp.list", {
-          location: { directory: WORK },
-          data: [{ name: server, status: { status: "connected" } }],
-        }),
+        ...listServers(server, { status: "connected" }),
         ...turn,
         add,
         reply("mcp.add", { status: 500, body: { message: "MCP unavailable" } }),
@@ -3640,11 +3643,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           },
         }),
         reply("mcp.add", null),
-        out("mcp.list", { "location[directory]": WORK }),
-        replyData("mcp.list", {
-          location: { directory: WORK },
-          data: [{ name: server, status: { status: "connected" } }],
-        }),
+        ...listServers(server, { status: "connected" }),
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
         promptAccepted,
         event("session.execution.succeeded", { sessionID: SESSION }),
@@ -3690,11 +3689,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           },
         }),
         reply("mcp.add", null),
-        out("mcp.list", { "location[directory]": WORK }),
-        replyData("mcp.list", {
-          location: { directory: WORK },
-          data: [{ name: server, status: { status: "failed", error: "spawn failed" } }],
-        }),
+        ...listServers(server, { status: "failed", error: "spawn failed" }),
         out("mcp.remove", { server, "location[directory]": WORK }),
         reply("mcp.remove", null),
         // No MCP section: the model is not told tools exist and the failure text stays out.
@@ -3728,13 +3723,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       });
       yield* Effect.addFinalizer(() => mcpSessions.clear(threadId));
       const server = "t3-code-thread_opencode2-adapter";
-      const listed = (status: string) => [
-        out("mcp.list", { "location[directory]": WORK }),
-        replyData("mcp.list", {
-          location: { directory: WORK },
-          data: [{ name: server, status: { status } }],
-        }),
-      ];
+      const listed = (status: string) => listServers(server, { status });
       const { runtime, thread } = yield* resumed([
         out("mcp.add", {
           server,
