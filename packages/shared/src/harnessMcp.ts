@@ -1,6 +1,6 @@
 import type { HarnessMcpServerConfig, ProviderInstanceId, ProjectId } from "@t3tools/contracts";
 
-/** One canonical filter for native provider adapters; no implicit global access. */
+/** One canonical filter for the host gateway; no implicit global access. */
 export type HarnessMcpSelection = Readonly<Record<string, HarnessMcpServerConfig>>;
 
 /** Plaintext MCP settings cannot contain bearer credentials. Keychain-backed
@@ -66,6 +66,11 @@ export function validateHarnessMcpServer(
   }
 }
 
+/**
+ * Servers this agent may reach through T3. The gateway enforces `allowedTools`
+ * itself and re-checks the calling agent before every upstream call, so an
+ * allowlisted server stays usable by any selected provider.
+ */
 export function selectHarnessMcpServers(
   registry: HarnessMcpSelection,
   provider: ProviderInstanceId,
@@ -73,63 +78,19 @@ export function selectHarnessMcpServers(
 ): Readonly<Record<string, HarnessMcpServerConfig>> {
   return Object.fromEntries(
     Object.entries(registry).filter(([id, server]) => {
-      // Both Claude's MCP prefix matching and Codex's dotted config keys
-      // require collision-free identifiers, not arbitrary user-entered labels.
       if (validateHarnessMcpServer(id, server) !== null) return false;
       if (!server.enabled || !server.providerInstanceIds.includes(provider)) return false;
-      // Native Codex supports enabled_tools. Other adapters cannot guarantee
-      // server-side filtering; fail closed rather than silently granting all tools.
-      if (server.allowedTools.length > 0 && String(provider) !== "codex") return false;
+      // An empty list means every tool the server advertises.
       if (server.projectIds.length > 0 && !server.projectIds.includes(project)) return false;
       return true;
     }),
   );
 }
 
-export function toClaudeHarnessMcpServers(selected: HarnessMcpSelection): Readonly<
-  Record<
-    string,
-    | { readonly type: "http"; readonly url: string }
-    | {
-        readonly type: "stdio";
-        readonly command: string;
-        readonly args: string[];
-        readonly cwd?: string;
-      }
-  >
-> {
-  return Object.fromEntries(
-    Object.entries(selected).map(([id, server]) => [
-      id,
-      server.transport === "http"
-        ? { type: "http" as const, url: server.url }
-        : {
-            type: "stdio" as const,
-            command: server.command,
-            args: [...server.args],
-            ...(server.cwd.trim() === "" ? {} : { cwd: server.cwd }),
-          },
-    ]),
-  );
-}
-
-export function toCodexHarnessMcpConfig(
-  selected: HarnessMcpSelection,
-): Readonly<Record<string, Record<string, string | readonly string[]>>> {
-  return Object.fromEntries(
-    Object.entries(selected).map(([id, server]) => [
-      "mcp_servers." + id,
-      server.transport === "http"
-        ? {
-            url: server.url,
-            ...(server.allowedTools.length === 0 ? {} : { enabled_tools: server.allowedTools }),
-          }
-        : {
-            command: server.command,
-            args: server.args,
-            ...(server.cwd.trim() === "" ? {} : { cwd: server.cwd }),
-            ...(server.allowedTools.length === 0 ? {} : { enabled_tools: server.allowedTools }),
-          },
-    ]),
-  );
+/** Exact and case-sensitive: an allowlist never grants by prefix or pattern. */
+export function harnessMcpToolAllowed(
+  server: Pick<HarnessMcpServerConfig, "allowedTools">,
+  toolName: string,
+): boolean {
+  return server.allowedTools.length === 0 || server.allowedTools.includes(toolName);
 }

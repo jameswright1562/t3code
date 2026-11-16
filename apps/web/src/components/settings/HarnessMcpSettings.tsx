@@ -9,12 +9,6 @@ import { SettingsSection } from "./settingsLayout";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { requestConfirmDialog } from "~/confirmDialog";
 
-/**
- * Shared configuration is persisted in the environment's settings, and is
- * available to native providers only for explicitly selected projects/providers.
- * OAuth and headers are deliberately not accepted until a Keychain-backed
- * credential workflow can be wired end-to-end.
- */
 export function HarnessMcpSettings() {
   const { target } = useSettingsScope();
   const update = useAtomCommand(serverEnvironment.updateSettings);
@@ -159,19 +153,20 @@ export function HarnessMcpSettings() {
       if (result._tag !== "Success") {
         setMessage("Could not save MCP settings. Check your permissions.");
       } else {
-        setMessage("MCP configuration saved. New native agent sessions will load it.");
+        setMessage(
+          "MCP configuration saved. New sessions see it, and T3 routes these servers for every selected provider.",
+        );
         reset();
       }
     } catch {
       setMessage("The MCP settings update failed.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
   const remove = async (serverId: string) => {
     if (target === null) return;
     const approved = await requestConfirmDialog(
-      "Remove this shared MCP server? Existing native sessions may retain its connection until restarted.",
+      "Remove this shared MCP server? New calls stop immediately, and idle connections close within a few minutes.",
     );
     if (!approved) return;
     setBusy(true);
@@ -185,18 +180,18 @@ export function HarnessMcpSettings() {
       );
     } catch {
       setMessage("Could not remove MCP server.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   };
 
   return (
     <SettingsSection id="harness-mcp" title="Shared MCP servers">
       <p className="text-sm text-muted-foreground">
-        Add local stdio or remote HTTP MCP servers once, then select which providers and projects
-        may use them. Each agent manages its own native connection; new sessions pick up changes.
-        HTTP authentication/OAuth is not yet available through this form. Never paste tokens into
-        URLs or commands.
+        Add local stdio or remote HTTP MCP servers once, then choose which providers and projects
+        may use them. T3 connects to each server and exposes its tools through the built-in t3-code
+        MCP server, so every selected provider reaches them the same way, and the tool allowlist is
+        enforced by T3 before each call. HTTP authentication and OAuth are not supported yet, so
+        only configure servers that need no credentials. Never paste tokens into URLs or commands.
       </p>
       {target === null ? (
         <p role="status">Choose an environment above to manage MCP servers.</p>
@@ -388,8 +383,8 @@ export function HarnessMcpSettings() {
               placeholder="e.g. search, read_file"
             />
             <p className="text-xs text-muted-foreground">
-              Native adapters may not enforce tool allowlists uniformly. For high-risk integrations,
-              use provider permissions.
+              T3 enforces this list exactly before every call. Leave it empty to allow every tool
+              the server advertises; prefer a short list for risky servers.
             </p>
             <div className="flex gap-2">
               <Button disabled={busy} onClick={() => void save()}>

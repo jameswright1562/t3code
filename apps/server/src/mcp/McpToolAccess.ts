@@ -318,6 +318,36 @@ export const writesEnvironment = <P, A, E, R>(
 
 type CheckServices = Effect.Services<typeof orchestratingCaller>;
 
+const externalCallRequired =
+  "Calling a shared MCP server needs a live full-access/default calling thread. Switch this thread to full access with default interaction mode, then retry.";
+
+/**
+ * A tool that reaches an external server as the calling thread. Linked and
+ * narrowed clients are refused because T3 cannot vouch for the upstream's
+ * side effects; `readOnlyHint` is never treated as authorization.
+ */
+export const callsExternal = <P, A, E, R>(
+  handle: (
+    params: P,
+    check: Effect.Effect<Caller, OrchestratorMcpFailure, CheckServices>,
+  ) => Effect.Effect<A, E, R>,
+) => {
+  const check = orchestratingCaller.pipe(
+    Effect.tap((caller) =>
+      callerLinkOrigin(caller) !== undefined || caller.scope.client?.narrowedTo !== undefined
+        ? Effect.fail(
+            new OrchestratorMcpFailure({
+              code: "capability_denied",
+              message: externalCallRequired,
+            }),
+          )
+        : Effect.void,
+    ),
+    Effect.tap((caller) => assertFullAccess(caller, externalCallRequired)),
+  );
+  return declare((params: P) => check.pipe(Effect.flatMap(() => handle(params, check))), undefined);
+};
+
 type Declarations<Handlers> = {
   readonly [Name in keyof Handlers]: Declaration<Handlers[Name]> & NotCallable;
 };

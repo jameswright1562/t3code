@@ -1,10 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { HarnessMcpServerConfig, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
 import {
+  harnessMcpToolAllowed,
   selectHarnessMcpServers,
   validateHarnessMcpServer,
-  toClaudeHarnessMcpServers,
-  toCodexHarnessMcpConfig,
 } from "./harnessMcp.ts";
 
 const server = (overrides: Partial<HarnessMcpServerConfig> = {}): HarnessMcpServerConfig => ({
@@ -49,7 +48,21 @@ describe("shared MCP provider routing", () => {
     ).toEqual(["otherProject"]);
   });
 
-  it("refuses inline credentials and invalid stdio arguments before native injection", () => {
+  it("keeps an allowlisted server for every selected provider", () => {
+    const registry = {
+      claude: server({
+        allowedTools: ["search"],
+        providerInstanceIds: ["claudeAgent", "codex", "cursor", "opencode"] as ProviderInstanceId[],
+      }),
+    };
+    for (const provider of ["claudeAgent", "codex", "cursor", "opencode"] as ProviderInstanceId[]) {
+      expect(
+        Object.keys(selectHarnessMcpServers(registry, provider, "alpha" as ProjectId)),
+      ).toEqual(["claude"]);
+    }
+  });
+
+  it("refuses inline credentials and invalid stdio arguments before routing", () => {
     const registry = {
       clean: server({ url: "https://mcp.example.org/mcp?tenant=abc" }),
       userinfo: server({ url: "https://user:secret@mcp.example.org/mcp" }),
@@ -103,28 +116,14 @@ describe("shared MCP provider routing", () => {
     expect(validateHarnessMcpServer("envSecret", registry.envSecret)).toMatch(/credential/);
   });
 
-  it("serializes HTTP and stdio servers to native runtime formats", () => {
-    const selected = {
-      external: server({ projectIds: [] }),
-      compiler: server({
-        transport: "stdio",
-        url: "",
-        command: "npx",
-        args: ["-y", "mcp-test"],
-        allowedTools: ["search"],
-      }),
-    };
-    expect(toClaudeHarnessMcpServers(selected)).toMatchObject({
-      external: { type: "http", url: "https://mcp.example.org/mcp" },
-      compiler: { type: "stdio", command: "npx", args: ["-y", "mcp-test"] },
-    });
-    expect(toCodexHarnessMcpConfig(selected)).toMatchObject({
-      "mcp_servers.external": { url: "https://mcp.example.org/mcp" },
-      "mcp_servers.compiler": {
-        command: "npx",
-        args: ["-y", "mcp-test"],
-        enabled_tools: ["search"],
-      },
-    });
+  it("matches an allowlist exactly and treats an empty list as every tool", () => {
+    expect(harnessMcpToolAllowed(server(), "anything")).toBe(true);
+    const limited = server({ allowedTools: ["search", "read_file"] });
+    expect(harnessMcpToolAllowed(limited, "search")).toBe(true);
+    expect(harnessMcpToolAllowed(limited, "read_file")).toBe(true);
+    expect(harnessMcpToolAllowed(limited, "Search")).toBe(false);
+    expect(harnessMcpToolAllowed(limited, "search_extra")).toBe(false);
+    expect(harnessMcpToolAllowed(limited, "sear")).toBe(false);
+    expect(harnessMcpToolAllowed(limited, "")).toBe(false);
   });
 });

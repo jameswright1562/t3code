@@ -213,7 +213,6 @@ import {
 } from "@t3tools/provider-core/server/mcpToolPresentation";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import { selectHarnessMcpServers, toClaudeHarnessMcpServers } from "@t3tools/shared/harnessMcp";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import {
   makeProviderFailure,
@@ -1992,6 +1991,8 @@ export const CLAUDE_T3_MCP_TOOL_WILDCARD = "mcp__t3-code__*";
 // Keep in sync with OrchestratorToolkit Tool.Readonly annotations; ClaudeAdapterV2.test.ts checks this.
 export const CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__t3-code__orchestrator_capabilities",
+  // Metadata only: probing and calling still need the host's full-access gate.
+  "mcp__t3-code__t3_mcp_shared_list",
   "mcp__t3-code__list_scheduled_tasks",
   "mcp__t3-code__t3_thread_list",
   "mcp__t3-code__t3_thread_wait",
@@ -10861,7 +10862,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         ) {
           const queryPolicy = yield* queryPolicyForTurn(turnInput);
           const mcpSession = yield* mcpSessions.read(turnInput.threadId);
-          const mcpOverrides = claudeMcpQueryOverrides({
+          const nativeMcpOverrides = claudeMcpQueryOverrides({
             mcpSession,
             readOnlySandbox:
               sandboxPolicyKindForClaudeRuntimePolicy(turnInput.runtimePolicy) === "readOnly",
@@ -10869,31 +10870,6 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? {}
               : { allowedTools: queryPolicy.allowedTools }),
           });
-          // All native providers read the same UI-maintained registry. User
-          // configuration cannot override T3's privileged orchestration MCP.
-          const harnessMcpSettings = Option.isSome(serverSettings)
-            ? yield* serverSettings.value.getSettings.pipe(Effect.orElseSucceed(() => null))
-            : null;
-          const externalMcpServers =
-            harnessMcpSettings === null
-              ? {}
-              : toClaudeHarnessMcpServers(
-                  selectHarnessMcpServers(
-                    harnessMcpSettings.harnessMcpServers,
-                    turnInput.modelSelection.instanceId,
-                    turnInput.appThread.projectId,
-                  ),
-                );
-          const nativeMcpOverrides =
-            Object.keys(externalMcpServers).length === 0
-              ? mcpOverrides
-              : {
-                  ...mcpOverrides,
-                  mcpServers: {
-                    ...mcpOverrides.mcpServers,
-                    ...externalMcpServers,
-                  },
-                };
 
           const queryPolicyKey = claudeEffectiveQueryPolicyKey(queryPolicy, nativeMcpOverrides);
           const compiledSelection = compileClaudeModelSelection(

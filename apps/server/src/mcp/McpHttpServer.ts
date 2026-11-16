@@ -81,6 +81,10 @@ import {
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { requestUrl } from "../requestUrl.ts";
+import { SharedMcpToolkit } from "./toolkits/sharedMcp/tools.ts";
+import * as SharedMcpHandlers from "./toolkits/sharedMcp/handlers.ts";
+import * as SharedMcpService from "./SharedMcpService.ts";
+import * as SharedMcpConnector from "./SharedMcpConnector.ts";
 
 const mcpResourceMetadataUrl = (request: HttpServerRequest.HttpServerRequest) =>
   requestUrl(request).pipe(
@@ -1206,6 +1210,11 @@ const layerDeviceScreenshotRegistration = imageToolRegistration(
   DeviceHandlers.layerScreenshot,
 );
 
+export const layerSharedMcpToolkit = toolkitRegistration(
+  SharedMcpToolkit,
+  SharedMcpHandlers.layer,
+).pipe(Layer.provide(SharedMcpService.layer), Layer.provide(SharedMcpConnector.layer));
+
 export const layerDeviceToolkit = Layer.mergeAll(
   layerDeviceStandardToolkitRegistration,
   layerDeviceScreenshotRegistration,
@@ -1254,6 +1263,7 @@ export const layerTools = Layer.mergeAll(
   layerPullRequestsToolkit,
   layerDeviceToolkit,
   layerHtmlToolkit,
+  layerSharedMcpToolkit,
 );
 
 export const layer = layerMcpTransport(layerTools);
