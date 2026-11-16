@@ -3745,8 +3745,9 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("mcp.remove", null),
       ]);
       const terminal = yield* terminalOf(runtime).pipe(Effect.forkScoped);
-      yield* runtime.startTurn(turnInput(thread));
+      const started = yield* runtime.startTurn(turnInput(thread)).pipe(Effect.forkScoped);
       yield* TestClock.adjust("1 second");
+      yield* Fiber.join(started);
       assert.equal((yield* Fiber.join(terminal))?.status, "completed");
     }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
