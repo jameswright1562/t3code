@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 
-import { awaitMcpServer, McpBridgeCallError, readMcpServer, removeMcpServer } from "./mcpBridge.ts";
+import { awaitMcpServer, McpBridgeCallError, readMcpServer } from "./mcpBridge.ts";
 
 const target = { name: "t3-code-thread_1", directory: "/work" };
 
@@ -17,10 +17,8 @@ interface FakeList {
 const fakeClient = (options: {
   readonly states: ReadonlyArray<string>;
   readonly listFails?: boolean;
-  readonly removeFails?: boolean;
 }) => {
   const lists: Array<{ readonly location: { readonly directory: string } }> = [];
-  const removals: Array<{ readonly server: string; readonly location: { directory: string } }> = [];
   let index = 0;
   const client = {
     list: (input: { readonly location: { readonly directory: string } }) => {
@@ -33,17 +31,8 @@ const fakeClient = (options: {
             data: status === undefined ? [] : [{ name: target.name, status: { status } }],
           });
     },
-    remove: (input: {
-      readonly server: string;
-      readonly location: { readonly directory: string };
-    }) => {
-      removals.push(input);
-      return options.removeFails === true
-        ? Effect.fail(new McpBridgeCallError({ message: "remove failed" }))
-        : Effect.void;
-    },
   };
-  return { client, lists, removals };
+  return { client, lists };
 };
 
 describe("OpenCode MCP bridge", () => {
@@ -101,11 +90,14 @@ describe("OpenCode MCP bridge", () => {
     }).pipe(Effect.provide(TestClock.layer())),
   );
 
-  it.effect("removes exactly the name it owns and tolerates a failure", () =>
+  it.effect("bounds the whole wait when a list call never answers", () =>
     Effect.gen(function* () {
-      const fake = fakeClient({ states: [], removeFails: true });
-      yield* removeMcpServer(fake.client, target);
-      expect(fake.removals).toEqual([{ server: target.name, location: { directory: "/work" } }]);
-    }),
+      const fiber = yield* Effect.forkChild(awaitMcpServer({ list: () => Effect.never }, target));
+      yield* TestClock.adjust("4 seconds");
+      expect(fiber.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust("1 second");
+      expect(fiber.pollUnsafe()).toBeDefined();
+      expect(yield* Fiber.join(fiber)).toBe("pending");
+    }).pipe(Effect.provide(TestClock.layer())),
   );
 });

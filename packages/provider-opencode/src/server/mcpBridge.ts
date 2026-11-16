@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 /**
  * Readiness of one runtime MCP server on OpenCode 2.3. `failed` and `needs_auth` are final until the
@@ -38,10 +38,6 @@ export interface McpBridgeClient {
   readonly list: (input: {
     readonly location: { readonly directory: string };
   }) => Effect.Effect<McpListResult, McpBridgeCallError>;
-  readonly remove: (input: {
-    readonly server: string;
-    readonly location: { readonly directory: string };
-  }) => Effect.Effect<void, McpBridgeCallError>;
 }
 
 /** Coerces an unknown status tag to a state. Anything unrecognised is not proof of connection. */
@@ -73,29 +69,29 @@ export const readMcpServer = (
 
 const READINESS_ATTEMPTS = 8;
 const READINESS_INTERVAL = "100 millis";
+/** The same bound the adapter puts on every other management call. */
+const READINESS_TIMEOUT = "5 seconds";
 
 /**
- * Waits for the runtime to finish connecting one server. Bounded, so a stuck handshake reports
- * `pending` instead of delaying the turn; no upstream text is returned.
+ * Waits for the runtime to finish connecting one server. The whole wait, including every list call,
+ * is bounded, so a stuck handshake or a list that never answers reports `pending` instead of
+ * delaying the turn; no upstream text is returned.
  */
 export const awaitMcpServer = Effect.fn("awaitMcpServer")(function* (
   client: McpBridgeClient,
   target: McpBridgeTarget,
   attempts: number = READINESS_ATTEMPTS,
 ) {
-  let state = yield* readMcpServer(client, target);
-  for (let attempt = 1; attempt < attempts && state === "pending"; attempt++) {
-    yield* Effect.sleep(READINESS_INTERVAL);
-    state = yield* readMcpServer(client, target);
-  }
-  return state;
+  const wait = Effect.gen(function* () {
+    let state = yield* readMcpServer(client, target);
+    for (let attempt = 1; attempt < attempts && state === "pending"; attempt++) {
+      yield* Effect.sleep(READINESS_INTERVAL);
+      state = yield* readMcpServer(client, target);
+    }
+    return state;
+  });
+  return yield* wait.pipe(
+    Effect.timeoutOption(READINESS_TIMEOUT),
+    Effect.map(Option.getOrElse(() => "pending" as const)),
+  );
 });
-
-/** Removes only the name it is given. A missing server is success, so cleanup is idempotent. */
-export const removeMcpServer = (
-  client: McpBridgeClient,
-  target: McpBridgeTarget,
-): Effect.Effect<void> =>
-  Effect.suspend(() =>
-    client.remove({ server: target.name, location: { directory: target.directory } }),
-  ).pipe(Effect.timeout("5 seconds"), Effect.ignore);

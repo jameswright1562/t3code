@@ -3562,15 +3562,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                   }),
               ),
             ),
-          remove: (input) =>
-            client.mcp.remove(input).pipe(
-              Effect.mapError(
-                () =>
-                  new McpBridgeCallError({
-                    message: "The OpenCode server did not remove the MCP server.",
-                  }),
-              ),
-            ),
         };
         const readiness = added ? yield* awaitMcpServer(bridge, target) : "missing";
         if (readiness === "connected") {
