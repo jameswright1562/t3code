@@ -149,9 +149,8 @@ export function AgentMemorySettings() {
       }
     } catch {
       setMessage("The memory operation failed.");
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   async function saveRevision(): Promise<void> {
@@ -183,9 +182,8 @@ export function AgentMemorySettings() {
       }
     } catch {
       setMessage("Memory revision failed.");
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   async function saveExport(): Promise<void> {
@@ -196,25 +194,24 @@ export function AgentMemorySettings() {
       const result = await exportEntries({ environmentId, input: { scope } });
       if (result._tag !== "Success") {
         setMessage("Memory export failed.");
-        return;
+      } else {
+        const blob = new Blob([JSON.stringify(result.value, null, 2)], {
+          type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "t3-project-memory.json";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        setMessage("Exported selected live project memories. Audit history is not included.");
       }
-      const blob = new Blob([JSON.stringify(result.value, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "t3-project-memory.json";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      setMessage("Exported selected live project memories. Audit history is not included.");
     } catch {
       setMessage("Memory export failed.");
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   async function saveBackup(): Promise<void> {
@@ -225,25 +222,26 @@ export function AgentMemorySettings() {
       const result = await backupEntries({ environmentId, input: { scope } });
       if (result._tag !== "Success") {
         setMessage("Full memory backup failed.");
-        return;
+      } else {
+        const blob = new Blob([JSON.stringify(result.value, null, 2)], {
+          type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "t3-project-memory-backup.json";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+        setMessage(
+          "Saved complete scoped memory backup, including audit, revisions, tombstones and project checkpoints.",
+        );
       }
-      const blob = new Blob([JSON.stringify(result.value, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "t3-project-memory-backup.json";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-      setMessage(
-        "Saved complete scoped memory backup, including audit, revisions, tombstones and project checkpoints.",
-      );
     } catch {
       setMessage("Full memory backup failed.");
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   async function restoreBackup(event: ChangeEvent<HTMLInputElement>): Promise<void> {
@@ -267,17 +265,16 @@ export function AgentMemorySettings() {
         setMessage(
           "Backup rejected. Check its checksum, project scope and existing record conflicts.",
         );
-        return;
+      } else {
+        memories.refresh();
+        setMessage(
+          `Restored ${result.value.importedEntries} memories, ${result.value.importedEvents} audit events, and ${result.value.importedCheckpoints} checkpoints.`,
+        );
       }
-      memories.refresh();
-      setMessage(
-        `Restored ${result.value.importedEntries} memories, ${result.value.importedEvents} audit events, and ${result.value.importedCheckpoints} checkpoints.`,
-      );
     } catch {
       setMessage("Could not read or restore this backup JSON file.");
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   return (

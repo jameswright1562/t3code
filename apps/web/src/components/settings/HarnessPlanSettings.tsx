@@ -90,9 +90,8 @@ export function HarnessPlanSettings() {
       }
     } catch {
       setMessage("Plan creation failed.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   async function saveEdits() {
@@ -149,9 +148,8 @@ export function HarnessPlanSettings() {
       }
     } catch {
       setMessage("Unable to save the plan revision.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   async function startNativeStep(stepId: string) {
@@ -178,9 +176,8 @@ export function HarnessPlanSettings() {
           "do not blindly retry.",
       );
       plan.refresh();
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   async function stopNativeStep(stepId: string) {
@@ -206,9 +203,8 @@ export function HarnessPlanSettings() {
       leases.refresh();
     } catch {
       setMessage("Stop outcome is unknown. Inspect the native thread before retrying.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   async function transition(
@@ -234,9 +230,8 @@ export function HarnessPlanSettings() {
       }
     } catch {
       setMessage("Could not update step status.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   return (
