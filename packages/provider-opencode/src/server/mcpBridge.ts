@@ -78,19 +78,18 @@ const READINESS_INTERVAL = "100 millis";
  * Waits for the runtime to finish connecting one server. Bounded, so a stuck handshake reports
  * `pending` instead of delaying the turn; no upstream text is returned.
  */
-export const awaitMcpServer = (
+export const awaitMcpServer = Effect.fn("awaitMcpServer")(function* (
   client: McpBridgeClient,
   target: McpBridgeTarget,
   attempts: number = READINESS_ATTEMPTS,
-): Effect.Effect<McpServerState> =>
-  Effect.gen(function* () {
-    let state = yield* readMcpServer(client, target);
-    for (let attempt = 1; attempt < attempts && state === "pending"; attempt++) {
-      yield* Effect.sleep(READINESS_INTERVAL);
-      state = yield* readMcpServer(client, target);
-    }
-    return state;
-  });
+) {
+  let state = yield* readMcpServer(client, target);
+  for (let attempt = 1; attempt < attempts && state === "pending"; attempt++) {
+    yield* Effect.sleep(READINESS_INTERVAL);
+    state = yield* readMcpServer(client, target);
+  }
+  return state;
+});
 
 /** Removes only the name it is given. A missing server is success, so cleanup is idempotent. */
 export const removeMcpServer = (
