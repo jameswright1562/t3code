@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 
 /**
  * Readiness of one runtime MCP server on OpenCode 2.3. `failed` and `needs_auth` are final until the
@@ -26,14 +26,19 @@ interface McpListResult {
   readonly data: ReadonlyArray<McpListEntry>;
 }
 
+/** A failed management call. The runtime's own message is dropped. */
+export class McpBridgeCallError extends Schema.TaggedError<McpBridgeCallError>()("McpBridgeCallError", {
+  message: Schema.String,
+}) {}
+
 export interface McpBridgeClient {
   readonly list: (input: {
     readonly location: { readonly directory: string };
-  }) => Effect.Effect<McpListResult, unknown>;
+  }) => Effect.Effect<McpListResult, McpBridgeCallError>;
   readonly remove: (input: {
     readonly server: string;
     readonly location: { readonly directory: string };
-  }) => Effect.Effect<unknown, unknown>;
+  }) => Effect.Effect<void, McpBridgeCallError>;
 }
 
 /** Coerces an unknown status tag to a state. Anything unrecognised is not proof of connection. */
@@ -91,4 +96,4 @@ export const removeMcpServer = (
 ): Effect.Effect<void> =>
   Effect.suspend(() =>
     client.remove({ server: target.name, location: { directory: target.directory } }),
-  ).pipe(Effect.timeout("5 seconds"), Effect.ignore({ log: true }));
+  ).pipe(Effect.timeout("5 seconds"), Effect.ignore);

@@ -60,7 +60,11 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as OpenCode2Client from "./OpenCode2Client.ts";
-import { awaitMcpServer } from "../mcpBridge.ts";
+import {
+  awaitMcpServer,
+  McpBridgeCallError,
+  type McpBridgeClient,
+} from "../mcpBridge.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "../providerErrorMessage.ts";
@@ -3552,7 +3556,27 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
             ),
           );
         // Tools only exist once the runtime reports this thread's Location connected.
-        const readiness = added ? yield* awaitMcpServer(client.mcp, target) : "missing";
+        const bridge: McpBridgeClient = {
+          list: (input) =>
+            client.mcp.list(input).pipe(
+              Effect.mapError(
+                () =>
+                  new McpBridgeCallError({
+                    message: "The OpenCode server did not answer the MCP list.",
+                  }),
+              ),
+            ),
+          remove: (input) =>
+            client.mcp.remove(input).pipe(
+              Effect.mapError(
+                () =>
+                  new McpBridgeCallError({
+                    message: "The OpenCode server did not remove the MCP server.",
+                  }),
+              ),
+            ),
+        };
+        const readiness = added ? yield* awaitMcpServer(bridge, target) : "missing";
         if (readiness === "connected") {
           state.mcp = wanted;
           mcpAvailable = true;

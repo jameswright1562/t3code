@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 
-import { awaitMcpServer, readMcpServer, removeMcpServer } from "./mcpBridge.ts";
+import { awaitMcpServer, McpBridgeCallError, readMcpServer, removeMcpServer } from "./mcpBridge.ts";
 
 const target = { name: "t3-code-thread_1", directory: "/work" };
 
@@ -25,14 +25,16 @@ const fakeClient = (options: {
       const status = options.states[Math.min(index, options.states.length - 1)];
       index += 1;
       return options.listFails === true
-        ? Effect.fail(new Error("list failed"))
+        ? Effect.fail(new McpBridgeCallError({ message: "list failed" }))
         : Effect.succeed<FakeList>({
             data: status === undefined ? [] : [{ name: target.name, status: { status } }],
           });
     },
     remove: (input: { readonly server: string; readonly location: { readonly directory: string } }) => {
       removals.push(input);
-      return options.removeFails === true ? Effect.fail(new Error("remove failed")) : Effect.void;
+      return options.removeFails === true
+        ? Effect.fail(new McpBridgeCallError({ message: "remove failed" }))
+        : Effect.void;
     },
   };
   return { client, lists, removals };
