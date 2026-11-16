@@ -59,7 +59,10 @@ export function evaluateDelegatedChildBudget(input: {
   return { allowed: true, reason: "" };
 }
 
+/** The only statuses that prove a delegated child is gone; every other status still holds its slot. */
+export const DELEGATED_CHILD_SLOT_FREED_STATUSES = ["completed", "failed"] as const;
+
 /** Ambiguous stop/cancel does not prove delegated child process teardown. */
 export function retainsDelegatedChildSlot(status: string): boolean {
-  return status !== "completed" && status !== "failed";
+  return !DELEGATED_CHILD_SLOT_FREED_STATUSES.some((freed) => freed === status);
 }

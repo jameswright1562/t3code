@@ -1,6 +1,11 @@
 import * as Migrator from "effect/sql/Migrator";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
+import {
+  DATABASE_MIGRATION_PROGRESS_MESSAGE,
+  DATABASE_MIGRATIONS_FINISHED_MESSAGE,
+  DATABASE_MIGRATIONS_STARTED_MESSAGE,
+} from "@t3tools/shared/databaseMigrationLog";
 import { reconcileV2PreviewMigration } from "./reconcileV2PreviewMigration.ts";
 
 import Migration0001 from "./Migrations/001_OrchestrationEvents.ts";
@@ -92,6 +97,33 @@ import Migration0086 from "./Migrations/086_UpstreamTurnItemConversationIndex.ts
 import Migration0087 from "./Migrations/087_UpstreamCommandReadIndexes.ts";
 import Migration0088 from "./Migrations/088_UpstreamLastExecutedRunIndex.ts";
 import Migration0089 from "./Migrations/089_UpstreamTurnItemCounts.ts";
+import UpstreamMigration0086 from "./Migrations/090_UpstreamQueuedTurnInputIndex.ts";
+import UpstreamMigration0087 from "./Migrations/091_UpstreamProjectionProjectsCustomTitle.ts";
+import UpstreamMigration0088 from "./Migrations/092_UpstreamTurnItemTypeStatusIndex.ts";
+import UpstreamMigration0089 from "./Migrations/093_UpstreamShellThreadReadIndexes.ts";
+import UpstreamMigration0090 from "./Migrations/094_UpstreamAuthConnectDevices.ts";
+import UpstreamMigration0091 from "./Migrations/095_UpstreamAuthConnectDeniedRequests.ts";
+import UpstreamMigration0092 from "./Migrations/096_UpstreamQueuedTurnInputIndexJsonValid.ts";
+import UpstreamMigration0093 from "./Migrations/097_UpstreamProviderTurnAttemptIndex.ts";
+import UpstreamMigration0094 from "./Migrations/098_UpstreamTurnItemMessageOrdinalIndex.ts";
+import UpstreamMigration0095 from "./Migrations/099_UpstreamTurnItemInlineWorkOutput.ts";
+import UpstreamMigration0096 from "./Migrations/100_UpstreamRepairStaleTitleRegeneration.ts";
+
+// Upstream took ids 86-96 after this fork had taken 81-89, so the fork runs those migrations as
+// 90-100. An upstream-origin database already recorded them under their upstream id, and a fork
+// database never did, so each runs only when its upstream row is absent.
+const upstreamMigration = Effect.fn("upstreamMigration")(function* <E, R>(
+  upstreamId: number,
+  upstreamName: string,
+  migration: Effect.Effect<void, E, R>,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const applied = yield* sql`
+    SELECT 1 FROM effect_sql_migrations
+    WHERE migration_id = ${upstreamId} AND name = ${upstreamName}
+  `;
+  if (applied.length === 0) yield* migration;
+});
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -184,6 +216,61 @@ const migrationEntries = [
   [87, "UpstreamCommandReadIndexes", Migration0087],
   [88, "UpstreamLastExecutedRunIndex", Migration0088],
   [89, "UpstreamTurnItemCounts", Migration0089],
+  [
+    90,
+    "UpstreamQueuedTurnInputIndex",
+    upstreamMigration(86, "QueuedTurnInputIndex", UpstreamMigration0086),
+  ],
+  [
+    91,
+    "UpstreamProjectionProjectsCustomTitle",
+    upstreamMigration(87, "ProjectionProjectsCustomTitle", UpstreamMigration0087),
+  ],
+  [
+    92,
+    "UpstreamTurnItemTypeStatusIndex",
+    upstreamMigration(88, "TurnItemTypeStatusIndex", UpstreamMigration0088),
+  ],
+  [
+    93,
+    "UpstreamShellThreadReadIndexes",
+    upstreamMigration(89, "ShellThreadReadIndexes", UpstreamMigration0089),
+  ],
+  [
+    94,
+    "UpstreamAuthConnectDevices",
+    upstreamMigration(90, "AuthConnectDevices", UpstreamMigration0090),
+  ],
+  [
+    95,
+    "UpstreamAuthConnectDeniedRequests",
+    upstreamMigration(91, "AuthConnectDeniedRequests", UpstreamMigration0091),
+  ],
+  [
+    96,
+    "UpstreamQueuedTurnInputIndexJsonValid",
+    upstreamMigration(92, "QueuedTurnInputIndexJsonValid", UpstreamMigration0092),
+  ],
+  [
+    97,
+    "UpstreamProviderTurnAttemptIndex",
+    upstreamMigration(93, "ProviderTurnAttemptIndex", UpstreamMigration0093),
+  ],
+  [
+    98,
+    "UpstreamTurnItemMessageOrdinalIndex",
+    upstreamMigration(94, "TurnItemMessageOrdinalIndex", UpstreamMigration0094),
+  ],
+  [
+    99,
+    "UpstreamTurnItemInlineWorkOutput",
+    upstreamMigration(95, "TurnItemInlineWorkOutput", UpstreamMigration0095),
+  ],
+  [
+    100,
+    "UpstreamRepairStaleTitleRegeneration",
+    upstreamMigration(96, "RepairStaleTitleRegeneration", UpstreamMigration0096),
+  ],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -199,9 +286,30 @@ const makeMigrationLoader = (throughId?: number) =>
 
 const FIRST_V2_MIGRATION_ID = 55;
 
+export function skippedV2Migrations(
+  recorded: ReadonlyArray<{ readonly id: number; readonly name: string }>,
+  throughId?: number,
+): string[] {
+  const latestRecordedId = Math.max(0, ...recorded.map((row) => row.id));
+  const recordedNames = new Map(recorded.map((row) => [row.id, row.name]));
+  return migrationManifest.flatMap(([id, name]) => {
+    if (
+      id < FIRST_V2_MIGRATION_ID ||
+      id > latestRecordedId ||
+      (throughId !== undefined && id > throughId)
+    )
+      return [];
+    const recordedName = recordedNames.get(id);
+    if (recordedName === name) return [];
+    if (recordedName !== undefined && isKnownUpstreamMigration(id, recordedName)) return [];
+    return [`${id}_${name} (recorded: ${recordedName ?? "nothing"})`];
+  });
+}
+
 // Migrators skip ids up to the highest recorded; reject collisions that would skip V2 schema.
-/** Preserve the deployed upstream 81–85 and fork 81–85 journals unchanged.
- * Reconcile missing fork schema transactionally and port upstream 82–85 as 86–89.
+/** Preserve the deployed upstream 81–96 and fork 81–89 journals unchanged.
+ * Reconcile missing fork schema transactionally for upstream 81–85, whose ids the fork also took.
+ * Upstream 81–85 are ported as 83 and 86–89, and upstream 86–96 as 90–100.
  */
 const knownUpstreamMigrationNames = new Map<number, string>([
   [81, "ProjectionMessageSearchText"],
@@ -209,6 +317,17 @@ const knownUpstreamMigrationNames = new Map<number, string>([
   [83, "CommandReadIndexes"],
   [84, "LastExecutedRunIndex"],
   [85, "TurnItemCounts"],
+  [86, "QueuedTurnInputIndex"],
+  [87, "ProjectionProjectsCustomTitle"],
+  [88, "TurnItemTypeStatusIndex"],
+  [89, "ShellThreadReadIndexes"],
+  [90, "AuthConnectDevices"],
+  [91, "AuthConnectDeniedRequests"],
+  [92, "QueuedTurnInputIndexJsonValid"],
+  [93, "ProviderTurnAttemptIndex"],
+  [94, "TurnItemMessageOrdinalIndex"],
+  [95, "TurnItemInlineWorkOutput"],
+  [96, "RepairStaleTitleRegeneration"],
 ]);
 
 const isKnownUpstreamMigration = (id: number, name: string) =>
@@ -261,25 +380,35 @@ const assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function*
     readonly migration_id: number;
     readonly name: string;
   }>`SELECT migration_id, name FROM effect_sql_migrations`;
+  const skipped = skippedV2Migrations(
+    recorded.map((row) => ({ id: row.migration_id, name: row.name })),
+    throughId,
+  );
   const latestRecordedId = Math.max(0, ...recorded.map((row) => row.migration_id));
-  const recordedNames = new Map(recorded.map((row) => [row.migration_id, row.name]));
-  const skipped = migrationEntries.flatMap(([id, name]) => {
-    if (
-      id < FIRST_V2_MIGRATION_ID ||
-      id > latestRecordedId ||
-      (throughId !== undefined && id > throughId)
-    )
-      return [];
-    const recordedName = recordedNames.get(id);
-    if (recordedName === name) return [];
-    if (recordedName !== undefined && isKnownUpstreamMigration(id, recordedName)) return [];
-    return [`${id}_${name} (recorded: ${recordedName ?? "nothing"})`];
-  });
   if (skipped.length === 0) return;
   return yield* new Migrator.MigrationError({
     kind: "BadState",
     message: `This database's migration history would skip required schema migrations: ${skipped.join(", ")}. The migrator skips every id up to the highest recorded id (${latestRecordedId}), regardless of name. It was probably written by a different build. Start the build that wrote it, or report this migration history so an upgrade path can be added.`,
   });
+});
+
+const latestMigrationId = Math.max(...migrationEntries.map(([id]) => id));
+
+// Mirrors the Migrator, which runs only ids above the highest recorded, plus the V2-preview reconciliation.
+export const hasPendingMigrations = Effect.fn("hasPendingMigrations")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const tables = yield* sql`
+    SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
+  `;
+  if (tables.length === 0) return true;
+  const rows = yield* sql<{ readonly latestId: number | null; readonly previewRows: number }>`
+    SELECT
+      MAX(migration_id) AS latestId,
+      SUM(name = 'OrchestrationV2' AND migration_id IN (53, 54)) AS previewRows
+    FROM effect_sql_migrations
+  `;
+  const row = rows[0];
+  return (row?.latestId ?? 0) < latestMigrationId || (row?.previewRows ?? 0) > 0;
 });
 
 const run = Migrator.make({});
@@ -291,9 +420,13 @@ export interface RunMigrationsOptions {
 export const runMigrations = Effect.fn("runMigrations")(function* ({
   toMigrationInclusive,
 }: RunMigrationsOptions = {}) {
+  // The desktop waits past its readiness budget until the finished line follows this one.
+  const hasPending = yield* hasPendingMigrations();
+  if (hasPending) yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
   const includesV2 =
     toMigrationInclusive === undefined || toMigrationInclusive >= FIRST_V2_MIGRATION_ID;
-  const previewMigrations = includesV2 ? yield* reconcileV2PreviewMigration() : [];
+  // The reconcile takes the write lock; CLI startup must not contend with the server for a no-op.
+  const previewMigrations = includesV2 && hasPending ? yield* reconcileV2PreviewMigration() : [];
   if (includesV2) {
     // Validate the entire journal before touching even a recognized upstream
     // collision. Unknown divergent histories must not be partially repaired.
@@ -302,16 +435,40 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
       yield* reconcileKnownUpstreamMigrations(toMigrationInclusive);
     }
   }
-  const executedMigrations = [
-    ...previewMigrations,
-    ...(yield* run({ loader: makeMigrationLoader(toMigrationInclusive) })),
-  ];
+  const sql = yield* SqlClient.SqlClient;
+  const ledger = yield* sql`
+    SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
+  `;
+  const [latest] =
+    ledger.length === 0
+      ? []
+      : yield* sql<{
+          readonly id: number | null;
+        }>`SELECT MAX(migration_id) AS id FROM effect_sql_migrations`;
+  const latestRecordedId = latest?.id ?? 0;
+  const pending = migrationEntries.filter(
+    ([id]) =>
+      id > latestRecordedId && (toMigrationInclusive === undefined || id <= toMigrationInclusive),
+  );
+  // One transaction per migration: an index build on a large database can take minutes, and a
+  // restart then resumes after the last finished migration instead of rolling all of them back.
+  const executedMigrations: Array<readonly [id: number, name: string]> = [...previewMigrations];
+  for (const [index, [id, name]] of pending.entries()) {
+    if (latestRecordedId > 0) {
+      yield* Effect.log(DATABASE_MIGRATION_PROGRESS_MESSAGE).pipe(
+        Effect.annotateLogs({
+          migration: `${id}_${name}`,
+          progress: `${index + 1} of ${pending.length}`,
+        }),
+      );
+    }
+    executedMigrations.push(...(yield* run({ loader: makeMigrationLoader(id) })));
+  }
   const migrations = executedMigrations.map(([id, name]) => `${id}_${name}`);
   yield* migrations.length === 0
     ? Effect.logDebug("Database schema is current")
-    : Effect.log("Migrations ran successfully").pipe(Effect.annotateLogs({ migrations }));
+    : Effect.log(DATABASE_MIGRATIONS_FINISHED_MESSAGE).pipe(Effect.annotateLogs({ migrations }));
 
-  const sql = yield* SqlClient.SqlClient;
   const recorded = yield* sql<{
     readonly migration_id: number;
     readonly name: string;

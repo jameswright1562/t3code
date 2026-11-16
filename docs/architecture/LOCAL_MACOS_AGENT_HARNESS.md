@@ -194,14 +194,14 @@ passing focused checks are not an all-green branch-protection result.
 
 ### Unfinished release blockers
 
-| Priority | Requirement                           | Status / acceptance gate                                                                                                                                                                                                                                                                                           |
-| -------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| P0       | **Upstream synchronization**          | Fork `main` at `f097733`; upstream `main` at `6700cf6`, **98 newer upstream commits** since `04f6cfc`. Merge/reconcile without rewriting applied fork migrations 81–84; retain OpenCode/MCP customizations, run migrations and full CI, then update fork `main` only through an approved merge.                    |
-| P0       | **Real agent plan runner**            | Manual state tracking only. Connect user-initiated provider dispatch, true checkout/worktree identity and filesystem exclusivity, explicit parallelism, child delegation, pause/cancel/retry, artifact provenance and recovery. Do not auto-run after app launch.                                                  |
-| P0       | **Crash-safe user-approved resume**   | Add pre-compaction, handoff, delegation and shutdown capture; validate file fingerprints and Git state; reconcile committed events; ledger ambiguous external effects; require explicit resume approval before any retry. Existing read-only recovery is not equivalent.                                           |
-| P0       | **MCP credentials and tooling**       | Implement macOS Keychain secret references, OAuth PKCE/state, HTTP and stdio connection test, tool discovery/health/reconnect, provider-project-tool allowlists enforced per invocation. Avoid persisting raw credentials in SQLite or logs.                                                                       |
-| P0       | **Token and subscription efficiency** | Add per-step/child/turn/concurrency limits where adapters expose counters, measured versus unknown usage labeling, usage attribution and explicit budget stops. Run controlled native-Claude-versus-T3 macOS A/B with actual five-hour and weekly quota percentages; do not infer subscription meters from tokens. |
-| P0       | **Release validation**                | Full monorepo CI, migration replay against fork and upstream DB copies, packaged/signed macOS restart and security tests, credentialed provider/MCP smoke, independent PR review and branch protection. GitHub-hosted unsigned build is not a packaged test.                                                       |
+| Priority | Requirement                           | Status / acceptance gate                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| P0       | **Upstream synchronization**          | Upstream `main` at `6e650b3` (16 November 2026) is merged into this branch, resolving 20 conflicts without rewriting any applied fork migration: fork 81–89 are unchanged and upstream 86–96 run as fork 90–100. Still open: the migration tests on real fork-upgraded and upstream-upgraded databases, CI on Linux, and the `agent-context-increase` label for upstream's own context growth. Fork `main` moves only through an approved merge. |
+| P0       | **Real agent plan runner**            | Manual state tracking only. Connect user-initiated provider dispatch, true checkout/worktree identity and filesystem exclusivity, explicit parallelism, child delegation, pause/cancel/retry, artifact provenance and recovery. Do not auto-run after app launch.                                                                                                                                                                                |
+| P0       | **Crash-safe user-approved resume**   | Add pre-compaction, handoff, delegation and shutdown capture; validate file fingerprints and Git state; reconcile committed events; ledger ambiguous external effects; require explicit resume approval before any retry. Existing read-only recovery is not equivalent.                                                                                                                                                                         |
+| P0       | **MCP credentials and tooling**       | Implement macOS Keychain secret references, OAuth PKCE/state, HTTP and stdio connection test, tool discovery/health/reconnect, provider-project-tool allowlists enforced per invocation. Avoid persisting raw credentials in SQLite or logs.                                                                                                                                                                                                     |
+| P0       | **Token and subscription efficiency** | Add per-step/child/turn/concurrency limits where adapters expose counters, measured versus unknown usage labeling, usage attribution and explicit budget stops. Run controlled native-Claude-versus-T3 macOS A/B with actual five-hour and weekly quota percentages; do not infer subscription meters from tokens.                                                                                                                               |
+| P0       | **Release validation**                | Full monorepo CI, migration replay against fork and upstream DB copies, packaged/signed macOS restart and security tests, credentialed provider/MCP smoke, independent PR review and branch protection. GitHub-hosted unsigned build is not a packaged test.                                                                                                                                                                                     |
 
 **Local validation limitation:** the connected Mac development machine was offline
 when checked on 11 November 2026. Live Keychain/Claude-authenticated benchmarks
@@ -249,6 +249,14 @@ actual `git merge --no-commit` on a public runner, prints and uploads any
 unresolved hunks, then aborts. It never rewrites fork `main` or pushes an
 untested merge. A successful probe only demonstrates mechanical mergeability;
 all migrations, MCP behavior, native adapters and full CI must still be checked.
+
+That merge now exists on this branch (upstream `6e650b3`, 1,999 upstream commits
+since `3a8c250`). The conflicts were in the migration registry, the MCP server
+and its context budget, the Claude and OpenCode adapters, the orchestrator and
+provider start path, the message-search index, settings, the lockfile and the
+README. Fork behavior is kept and upstream's changes are adopted. Failures that
+remain in the local gate come from the machine (no Playwright browser, macOS
+`/private/var` realpaths, the developer's home directory), not from the merge.
 
 ## Historical implementation snapshot — 10 November 2026
 
@@ -916,6 +924,15 @@ including idempotent search-text backfill and trigger recreation. A database
 whose migration journal contains upstream `81_ProjectionMessageSearchText`
 is explicitly reconciled by creating the fork's memory tables before migration
 82, without rewriting its journal. Unknown divergent histories still fail closed.
+
+Upstream has since added migrations 86–96 (queued turn inputs, custom project
+titles, auth connect devices, provider turn attempts, inline work output and
+others). The fork already uses 81–89, so these are registered as fork 90–100
+(the upstream id plus 4) under `Upstream…` names. Each runs only when the ledger does not already hold its upstream
+`<id>_<name>` row, because an upstream-origin database ran them under their
+upstream id and a plain `CREATE INDEX` would fail on it. The startup check
+accepts either journal. `ProjectionMessageSearchUpgrade.test.ts` covers a full
+upstream-96 journal.
 
 This migration is necessary for upstream compatibility but does **not** mean
 all upstream commits have been merged. After an upstream merge, retain these

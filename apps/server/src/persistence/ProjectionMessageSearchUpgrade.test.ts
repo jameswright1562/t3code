@@ -172,3 +172,49 @@ it.effect("refuses unknown migration 82 before mutating an upstream 81 database"
     ]);
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
+
+const upstreamJournal = [
+  "ProjectionMessageSearchText",
+  "TurnItemConversationIndex",
+  "CommandReadIndexes",
+  "LastExecutedRunIndex",
+  "TurnItemCounts",
+  "QueuedTurnInputIndex",
+  "ProjectionProjectsCustomTitle",
+  "TurnItemTypeStatusIndex",
+  "ShellThreadReadIndexes",
+  "AuthConnectDevices",
+  "AuthConnectDeniedRequests",
+  "QueuedTurnInputIndexJsonValid",
+  "ProviderTurnAttemptIndex",
+  "TurnItemMessageOrdinalIndex",
+  "TurnItemInlineWorkOutput",
+  "RepairStaleTitleRegeneration",
+].map((name, index) => [81 + index, name] as const);
+
+it.effect("keeps an upstream 96 journal and skips the ports it already ran", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* runMigrations();
+    // An upstream-origin database: upstream names at 81-96 and none of the fork's 97-100.
+    yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 81`;
+    for (const [id, name] of upstreamJournal) {
+      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${id}, ${name})`;
+    }
+
+    // The ports for upstream 93-96 hold plain CREATE INDEX statements, which would throw here.
+    assert.deepStrictEqual(
+      yield* runMigrations(),
+      migrationManifest.filter(([id]) => id >= 97),
+    );
+    const ledger = yield* sql<{ readonly migration_id: number; readonly name: string }>`
+      SELECT migration_id, name FROM effect_sql_migrations
+      WHERE migration_id >= 81 ORDER BY migration_id
+    `;
+    assert.deepStrictEqual(
+      ledger.map((row) => [row.migration_id, row.name] as const),
+      [...upstreamJournal, ...migrationManifest.filter(([id]) => id >= 97)],
+    );
+    assert.deepStrictEqual(yield* runMigrations(), []);
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
