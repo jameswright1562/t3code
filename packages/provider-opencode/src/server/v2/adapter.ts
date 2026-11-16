@@ -60,6 +60,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as OpenCode2Client from "./OpenCode2Client.ts";
+import { awaitMcpServer } from "../mcpBridge.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "../providerErrorMessage.ts";
@@ -3529,7 +3530,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       // Re-adding an unchanged config keeps its existing connection.
       let mcpAvailable = false;
       if (wanted !== undefined) {
-        mcpAvailable = yield* client.mcp
+        const target = { name, directory };
+        const added = yield* client.mcp
           .add({
             server: name,
             location: { directory },
@@ -3549,7 +3551,15 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               ),
             ),
           );
-        if (mcpAvailable) state.mcp = wanted;
+        // Tools only exist once the runtime reports this thread's Location connected.
+        const readiness = added ? yield* awaitMcpServer(client.mcp, target) : "missing";
+        if (readiness === "connected") {
+          state.mcp = wanted;
+          mcpAvailable = true;
+        } else if (added) {
+          yield* Effect.logWarning(`T3 Code's MCP server is ${readiness} in OpenCode.`);
+          yield* removeMcp(wanted);
+        }
       }
       const instructions = [
         buildRuntimeInstructions({ harness: "OpenCode", model: turnInput.modelSelection.model }),
