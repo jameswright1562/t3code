@@ -60,11 +60,7 @@ import * as Stream from "effect/Stream";
 
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as OpenCode2Client from "./OpenCode2Client.ts";
-import {
-  awaitMcpServer,
-  McpBridgeCallError,
-  type McpBridgeClient,
-} from "../mcpBridge.ts";
+import { awaitMcpServer, McpBridgeCallError, type McpBridgeClient } from "../mcpBridge.ts";
 import * as OpenCode2Server from "./OpenCode2Server.ts";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "../providerErrorMessage.ts";

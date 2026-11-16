@@ -180,9 +180,7 @@ const withInstructions = (
       typeof entry.frame === "object" &&
       entry.frame !== null &&
       "operation" in entry.frame &&
-      ["mcp.add", "mcp.list", "mcp.remove", "GET /api/mcp"].includes(
-        String(entry.frame.operation),
-      ),
+      ["mcp.add", "mcp.list", "mcp.remove", "GET /api/mcp"].includes(String(entry.frame.operation)),
   );
   const at = after < 0 ? first : after + 1;
   const alreadyWritten =

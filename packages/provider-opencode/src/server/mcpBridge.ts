@@ -27,9 +27,12 @@ interface McpListResult {
 }
 
 /** A failed management call. The runtime's own message is dropped. */
-export class McpBridgeCallError extends Schema.TaggedError<McpBridgeCallError>()("McpBridgeCallError", {
-  message: Schema.String,
-}) {}
+export class McpBridgeCallError extends Schema.TaggedError<McpBridgeCallError>()(
+  "McpBridgeCallError",
+  {
+    message: Schema.String,
+  },
+) {}
 
 export interface McpBridgeClient {
   readonly list: (input: {

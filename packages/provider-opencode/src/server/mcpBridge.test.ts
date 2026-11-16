@@ -7,7 +7,10 @@ import { awaitMcpServer, McpBridgeCallError, readMcpServer, removeMcpServer } fr
 const target = { name: "t3-code-thread_1", directory: "/work" };
 
 interface FakeList {
-  readonly data: ReadonlyArray<{ readonly name: string; readonly status: { readonly status: string } }>;
+  readonly data: ReadonlyArray<{
+    readonly name: string;
+    readonly status: { readonly status: string };
+  }>;
 }
 
 /** Serves one list result per call, repeating the last, and records what the bridge asked for. */
@@ -30,7 +33,10 @@ const fakeClient = (options: {
             data: status === undefined ? [] : [{ name: target.name, status: { status } }],
           });
     },
-    remove: (input: { readonly server: string; readonly location: { readonly directory: string } }) => {
+    remove: (input: {
+      readonly server: string;
+      readonly location: { readonly directory: string };
+    }) => {
       removals.push(input);
       return options.removeFails === true
         ? Effect.fail(new McpBridgeCallError({ message: "remove failed" }))
