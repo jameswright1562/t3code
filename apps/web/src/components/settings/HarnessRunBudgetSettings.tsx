@@ -14,9 +14,12 @@ export function HarnessRunBudgetSettings() {
   const savedChildLimit = target?.settings?.harnessMaxConcurrentDelegatedTasks ?? 4;
   const [edit, setEdit] = useState<{ environmentId: string; value: string } | null>(null);
   const [childEdit, setChildEdit] = useState<{ environmentId: string; value: string } | null>(null);
-  const draft = edit?.environmentId === target?.environmentId ? edit.value : String(saved);
+  const draft =
+    edit !== null && edit.environmentId === target?.environmentId ? edit.value : String(saved);
   const childDraft =
-    childEdit?.environmentId === target?.environmentId ? childEdit.value : String(savedChildLimit);
+    childEdit !== null && childEdit.environmentId === target?.environmentId
+      ? childEdit.value
+      : String(savedChildLimit);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   async function update(): Promise<void> {
@@ -37,9 +40,8 @@ export function HarnessRunBudgetSettings() {
       setMessage(result._tag === "Success" ? "Run limit saved." : "Could not save run limit.");
     } catch {
       setMessage("Could not save run limit.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   async function updateChildLimit(): Promise<void> {
     if (target === null) return;
@@ -63,9 +65,8 @@ export function HarnessRunBudgetSettings() {
       );
     } catch {
       setMessage("Could not save child limit.");
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
   return (
     <SettingsSection id="harness-run-budget" title="Agent run budgets">
