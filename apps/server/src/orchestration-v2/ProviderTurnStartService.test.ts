@@ -118,7 +118,7 @@ function startWithMissingWorktree(
     attempts: [{ id: attemptId }],
     providerThreads: [{ id: providerThreadId, providerSessionId }],
     messages: [{ id: messageId, text: "Continue", attachments: [] }],
-    checkpointScopes: [{ id: checkpointScopeId }],
+    checkpointScopes: [{ id: checkpointScopeId, cwd: worktreePath }],
     contextHandoffs: [],
     contextTransfers: [],
     turnItems: [],
