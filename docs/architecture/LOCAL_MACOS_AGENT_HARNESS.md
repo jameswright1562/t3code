@@ -1,5 +1,9 @@
 # Local macOS Agent Harness — Architecture, Durable Memory, Context & Implementation Plan
 
+## Latest upstream merge — 30 November 2026
+
+Merged `upstream/main` through `bdb0068` into this branch. Upstream migrations **97–120** are ported as fork **101–124** with `upstreamMigration` guards; fork journals **81–100** are unchanged. Conflict resolution covered migrations, MCP/session wiring, turn-start checkout leases + worktree restore, and lockfile regeneration.
+
 ## Latest upstream merge probe — 12 November 2026
 
 The most recent available dry-run workflow ([run 43242050293](https://github.com/jameswright1562/t3code/actions/runs/43242050293)) reports **nine** content conflicts, rather than the previously recorded eight:
