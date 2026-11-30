@@ -8,6 +8,7 @@ import type {
   PullRequestActor,
   PullRequestCapabilities,
   PullRequestReaction,
+  PullRequestThreadComment,
   PullRequestViewerPermissions,
 } from "@t3tools/contracts";
 
@@ -38,6 +39,7 @@ const CAPABILITIES: PullRequestCapabilities = {
   viewedFiles: "environment",
   review: {
     inlineComment: true,
+    rangeComment: true,
     reply: true,
     resolve: true,
     verdicts: ["comment", "approve", "request-changes"],
@@ -45,6 +47,7 @@ const CAPABILITIES: PullRequestCapabilities = {
   reviewers: { request: true, listCandidates: true, searchCandidates: true },
   labels: true,
   edit: { changeRequest: true, comment: true, maintainerEdits: true },
+  withheldFileDiff: true,
 };
 
 const UNAVAILABLE_REQUIREMENT = {
@@ -57,12 +60,14 @@ const UNAVAILABLE_REQUIREMENT = {
  * The actions `user.can_merge` answers for. Rebasing writes to the source branch rather than to
  * the target, so it is not literally the same permission — but GitLab reports nothing narrower,
  * and someone it will not let land this change has no business rewriting its branch either.
+ * Reverting pushes a branch to the target project, which the same permission covers.
  */
 const MERGE_ACTIONS: ReadonlySet<string> = new Set([
   "merge",
   "update-branch",
   "enable-auto-merge",
   "disable-auto-merge",
+  "revert",
 ]);
 
 /** Authors may close/reopen/change draft state regardless of role; REST omits authorship. */
@@ -178,6 +183,26 @@ export const make = Effect.gen(function* () {
     readonly repository: string;
     readonly number: number;
   }) => Cache.get(mergeRequestDetails, detailKey(input));
+
+  const forgetChangeRequestReads: NonNullable<
+    PullRequestProviderApi["forgetChangeRequestReads"]
+  > = (scope) =>
+    Cache.keys(mergeRequestDetails).pipe(
+      Effect.flatMap((keys) =>
+        Effect.forEach(
+          Array.from(keys).filter((key) => {
+            if (scope === undefined) return true;
+            const [, repository, number] = JSON.parse(key) as [string, string, number];
+            return (
+              repository.toLowerCase() === scope.repository.toLowerCase() &&
+              (scope.number === undefined || number === scope.number)
+            );
+          }),
+          (key) => Cache.invalidate(mergeRequestDetails, key),
+          { discard: true },
+        ),
+      ),
+    );
 
   // Dropped on both sides, as the service does with its own reads: a read that starts while the
   // write is in flight must not outlive it.
@@ -321,6 +346,17 @@ export const make = Effect.gen(function* () {
         Effect.mapError(fail("getChangeRequestChecks")),
       ),
 
+    getCheckLogs: (input) => cli.readCheckLogs(input).pipe(Effect.mapError(fail("getCheckLogs"))),
+
+    rerunChecks: (input) => {
+      const invalidate = forgetChangeRequestReads({ repository: input.repository });
+      return invalidate.pipe(
+        Effect.andThen(cli.rerunChecks(input)),
+        Effect.ensuring(invalidate),
+        Effect.mapError(fail("rerunChecks")),
+      );
+    },
+
     // Merge settings only affect the detail panel's actions.
     getChangeRequestPreview: (input) =>
       cli
@@ -376,6 +412,11 @@ export const make = Effect.gen(function* () {
         })),
       ),
 
+    getChangeRequestWatchFingerprint: (input) =>
+      cli
+        .getMergeRequestWatchFingerprint(input)
+        .pipe(Effect.mapError(fail("getChangeRequestWatchFingerprint"))),
+
     getChangeRequestActivity: (input) =>
       Effect.all(
         [
@@ -420,6 +461,13 @@ export const make = Effect.gen(function* () {
               author !== null && botLogins.has(author.login.toLowerCase())
                 ? { ...author, isBot: true }
                 : author;
+            const withNoteDetails = (comment: PullRequestThreadComment) => ({
+              ...comment,
+              ...edited(comment.id),
+              author: withBotFlag(comment.author),
+              url: noteUrl(comment.id),
+              reactions: awards.reactionsByNoteId.get(comment.id) ?? [],
+            });
             return {
               reactions: awards.reactions,
               comments: notes.comments.map((comment) => ({
@@ -432,20 +480,25 @@ export const make = Effect.gen(function* () {
               })),
               commentCount: notes.comments.length,
               commentsTruncated: notes.truncated || discussions.truncated,
-              reviewThreads: discussions.threads.map((thread) => ({
-                ...thread,
-                isOutdated: isOutdated(
-                  discussions.diffRefsByThreadId.get(thread.id),
-                  detail?.diffRefs,
-                ),
-                comments: thread.comments.map((comment) => ({
-                  ...comment,
-                  ...edited(comment.id),
-                  author: withBotFlag(comment.author),
-                  url: noteUrl(comment.id),
-                  reactions: awards.reactionsByNoteId.get(comment.id) ?? [],
-                })),
-              })),
+              reviewThreads: discussions.threads.flatMap((thread) =>
+                thread.path === null
+                  ? []
+                  : [
+                      {
+                        ...thread,
+                        isOutdated: isOutdated(
+                          discussions.diffRefsByThreadId.get(thread.id),
+                          detail?.diffRefs,
+                        ),
+                        comments: thread.comments.map(withNoteDetails),
+                      },
+                    ],
+              ),
+              overviewThreads: discussions.threads.flatMap((thread) =>
+                thread.path === null
+                  ? [{ ...thread, comments: thread.comments.map(withNoteDetails) }]
+                  : [],
+              ),
               commits,
             };
           },
@@ -459,23 +512,7 @@ export const make = Effect.gen(function* () {
         .getMergeRequestDetail({ ...input, downstreamChecks: false })
         .pipe(Effect.mapError(fail("getViewerPermissions")), Effect.map(gitLabViewerPermissions)),
 
-    forgetChangeRequestReads: (scope) =>
-      Cache.keys(mergeRequestDetails).pipe(
-        Effect.flatMap((keys) =>
-          Effect.forEach(
-            Array.from(keys).filter((key) => {
-              if (scope === undefined) return true;
-              const [, repository, number] = JSON.parse(key) as [string, string, number];
-              return (
-                repository.toLowerCase() === scope.repository.toLowerCase() &&
-                (scope.number === undefined || number === scope.number)
-              );
-            }),
-            (key) => Cache.invalidate(mergeRequestDetails, key),
-            { discard: true },
-          ),
-        ),
-      ),
+    forgetChangeRequestReads,
 
     getDiff: (input) => cli.getMergeRequestDiff(input).pipe(Effect.mapError(fail("getDiff"))),
 
@@ -577,6 +614,9 @@ export const make = Effect.gen(function* () {
           action: input.action,
           ...(input.mergeMethod === undefined ? {} : { mergeMethod: input.mergeMethod }),
           ...(input.removeAgentCreditsOnMerge === true ? { removeAgentCreditsOnMerge: true } : {}),
+          ...(input.expectedHeadSha === undefined
+            ? {}
+            : { expectedHeadSha: input.expectedHeadSha }),
         })
         .pipe(Effect.mapError(fail("runAction"))),
     ),
