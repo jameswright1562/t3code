@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import type { HarnessPlanStepDraft } from "@t3tools/contracts";
 
 import { serverEnvironment } from "~/state/server";
@@ -14,7 +15,7 @@ const PLAN_PROVIDERS = [
   { id: "codex", label: "Codex" },
   { id: "claudeAgent", label: "Claude Code" },
   { id: "cursor", label: "Cursor" },
-  { id: "opencode", label: "OpenCode / custom models" },
+  { id: "opencode", label: msg("OpenCode / custom models") },
 ] as const;
 
 /**
@@ -22,6 +23,8 @@ const PLAN_PROVIDERS = [
  * automatically execute steps. The execution scheduler is a separate gate.
  */
 export function HarnessPlanSettings() {
+  const gt = useGT();
+  const resolve = useMessages();
   const { target } = useSettingsScope();
   const environmentId = target?.environmentId ?? null;
   const projectId = target?.projectId ?? null;
@@ -82,14 +85,14 @@ export function HarnessPlanSettings() {
         input: { ...scope.input, planId: randomUUID(), steps },
       });
       if (result._tag !== "Success") {
-        setMessage("Plan could not be created. Check the project, thread and permissions.");
+        setMessage(gt("Plan could not be created. Check the project, thread and permissions."));
       } else {
         setDraft("");
-        setMessage("Plan created. Steps are not automatically executed.");
+        setMessage(gt("Plan created. Steps are not automatically executed."));
         plan.refresh();
       }
     } catch {
-      setMessage("Plan creation failed.");
+      setMessage(gt("Plan creation failed."));
     }
     setBusy(false);
   }
@@ -136,18 +139,20 @@ export function HarnessPlanSettings() {
         },
       });
       if (result._tag !== "Success") {
-        setMessage("Edit refused. Active steps and dependencies are protected; reload the plan.");
+        setMessage(
+          gt("Edit refused. Active steps and dependencies are protected; reload the plan."),
+        );
       } else {
         setDraft("");
         setProviderOverrides({});
         setModelOverrides({});
         setDependencyOverrides({});
         setCriteriaOverrides({});
-        setMessage("Plan revision saved.");
+        setMessage(gt("Plan revision saved."));
         plan.refresh();
       }
     } catch {
-      setMessage("Unable to save the plan revision.");
+      setMessage(gt("Unable to save the plan revision."));
     }
     setBusy(false);
   }
@@ -163,17 +168,19 @@ export function HarnessPlanSettings() {
       });
       if (result._tag !== "Success") {
         setMessage(
-          "Agent start was refused or could not be confirmed. Reload the plan and " +
-            "review any retained checkout lease before retrying.",
+          gt(
+            "Agent start was refused or could not be confirmed. Reload the plan and review any retained checkout lease before retrying.",
+          ),
         );
       } else {
-        setMessage("Agent step was dispatched. Further steps require explicit user action.");
+        setMessage(gt("Agent step was dispatched. Further steps require explicit user action."));
         plan.refresh();
       }
     } catch {
       setMessage(
-        "Native dispatch could not be confirmed. Review the thread and checkout lease; " +
-          "do not blindly retry.",
+        gt(
+          "Native dispatch could not be confirmed. Review the thread and checkout lease; do not blindly retry.",
+        ),
       );
       plan.refresh();
     }
@@ -191,18 +198,19 @@ export function HarnessPlanSettings() {
       });
       if (result._tag !== "Success") {
         setMessage(
-          "Stop was not confirmed. Inspect the native thread; the checkout remains reserved.",
+          gt("Stop was not confirmed. Inspect the native thread; the checkout remains reserved."),
         );
       } else {
         setMessage(
-          "Native stop requested. The plan step and checkout lease remain held until the " +
-            "matching provider run has safely finalized.",
+          gt(
+            "Native stop requested. The plan step and checkout lease remain held until the matching provider run has safely finalized.",
+          ),
         );
       }
       plan.refresh();
       leases.refresh();
     } catch {
-      setMessage("Stop outcome is unknown. Inspect the native thread before retrying.");
+      setMessage(gt("Stop outcome is unknown. Inspect the native thread before retrying."));
     }
     setBusy(false);
   }
@@ -224,31 +232,38 @@ export function HarnessPlanSettings() {
         },
       });
       if (result._tag !== "Success") {
-        setMessage("Transition refused: check dependencies, checkout use or plan revision.");
+        setMessage(gt("Transition refused: check dependencies, checkout use or plan revision."));
       } else {
         plan.refresh();
       }
     } catch {
-      setMessage("Could not update step status.");
+      setMessage(gt("Could not update step status."));
     }
     setBusy(false);
   }
 
+  const planProviderLabel = (label: (typeof PLAN_PROVIDERS)[number]["label"] | string) =>
+    typeof label === "string" ? label : resolve(label);
+
   return (
-    <SettingsSection id="harness-plans" title="Multi-step plans">
+    <SettingsSection id="harness-plans" title={gt("Multi-step plans")}>
       <div className="flex flex-col gap-3 text-sm">
         <p className="text-muted-foreground">
-          Create and edit a durable plan for a thread. Start each native agent step explicitly using
-          the saved provider/model assignment. Native steps hold checkout leases until verified run
-          finalization; an interrupted dispatch requires manual review. No next step starts
-          automatically.
+          <T>
+            Create and edit a durable plan for a thread. Start each native agent step explicitly
+            using the saved provider/model assignment. Native steps hold checkout leases until
+            verified run finalization; an interrupted dispatch requires manual review. No next step
+            starts automatically.
+          </T>
         </p>
         {projectId === null ? (
-          <p>Select a project in Settings to manage its plans.</p>
+          <p>
+            <T>Select a project in Settings to manage its plans.</T>
+          </p>
         ) : (
           <>
             <label className="flex flex-col gap-1" htmlFor="harness-plan-thread">
-              Thread ID
+              <T>Thread ID</T>
               <Input
                 id="harness-plan-thread"
                 value={threadId}
@@ -260,19 +275,24 @@ export function HarnessPlanSettings() {
                   setDependencyOverrides({});
                   setCriteriaOverrides({});
                 }}
-                placeholder="Thread ID"
+                placeholder={gt("Thread ID")}
               />
             </label>
             {plan.error ? <p role="alert">{plan.error}</p> : null}
             {scope && !plan.isPending && current === null ? (
-              <p>No saved plan for this thread.</p>
+              <p>
+                <T>No saved plan for this thread.</T>
+              </p>
             ) : null}
             {current ? (
               <>
                 <p className="font-medium">
-                  Plan revision {current.revision} · {current.steps.length} steps
+                  <T>
+                    Plan revision <Var>{current.revision}</Var> · <Var>{current.steps.length}</Var>{" "}
+                    steps
+                  </T>
                 </p>
-                <ol className="flex flex-col gap-2" aria-label="Saved plan steps">
+                <ol className="flex flex-col gap-2" aria-label={gt("Saved plan steps")}>
                   {current.steps.map((step, index) => (
                     <li key={step.id} className="rounded-md border p-3">
                       <p className="font-medium">
@@ -283,18 +303,23 @@ export function HarnessPlanSettings() {
                       </p>
                       {step.dependsOn.length > 0 ? (
                         <p className="text-xs text-muted-foreground">
-                          Depends on:{" "}
-                          {step.dependsOn
-                            .map(
-                              (id) => current.steps.find((other) => other.id === id)?.title ?? id,
-                            )
-                            .join(", ")}
+                          <T>
+                            Depends on:{" "}
+                            <Var>
+                              {step.dependsOn
+                                .map(
+                                  (id) =>
+                                    current.steps.find((other) => other.id === id)?.title ?? id,
+                                )
+                                .join(", ")}
+                            </Var>
+                          </T>
                         </p>
                       ) : null}
                       {(step.status === "pending" || step.status === "failed") && (
                         <div className="mt-2 flex flex-wrap gap-2">
                           <label className="flex flex-col gap-1 text-xs">
-                            Assigned provider
+                            <T>Assigned provider</T>
                             <select
                               className="rounded-md border bg-background p-2"
                               value={providerOverrides[step.id] ?? step.provider}
@@ -311,13 +336,13 @@ export function HarnessPlanSettings() {
                               ) : null}
                               {availableProviders.map((provider) => (
                                 <option key={provider.id} value={provider.id}>
-                                  {provider.label}
+                                  {planProviderLabel(provider.label)}
                                 </option>
                               ))}
                             </select>
                           </label>
                           <label className="flex flex-col gap-1 text-xs">
-                            Model ID (optional)
+                            <T>Model ID (optional)</T>
                             <Input
                               value={modelOverrides[step.id] ?? step.model ?? ""}
                               disabled={busy}
@@ -327,11 +352,11 @@ export function HarnessPlanSettings() {
                                   [step.id]: event.target.value,
                                 }))
                               }
-                              placeholder="Provider default"
+                              placeholder={gt("Provider default")}
                             />
                           </label>
                           <label className="flex min-w-48 flex-col gap-1 text-xs">
-                            Acceptance criteria
+                            <T>Acceptance criteria</T>
                             <Input
                               value={criteriaOverrides[step.id] ?? step.acceptanceCriteria}
                               disabled={busy}
@@ -341,17 +366,21 @@ export function HarnessPlanSettings() {
                                   [step.id]: event.target.value,
                                 }))
                               }
-                              placeholder="Expected result and required tests"
+                              placeholder={gt("Expected result and required tests")}
                             />
                           </label>
                         </div>
                       )}
                       {(step.status === "pending" || step.status === "failed") && (
                         <details className="mt-2 rounded-md border p-2 text-xs">
-                          <summary className="cursor-pointer">Edit step dependencies</summary>
+                          <summary className="cursor-pointer">
+                            <T>Edit step dependencies</T>
+                          </summary>
                           <p className="mt-2 text-muted-foreground">
-                            Choose prerequisite steps. Cycles and unfinished prerequisites for
-                            active work are rejected when you save.
+                            <T>
+                              Choose prerequisite steps. Cycles and unfinished prerequisites for
+                              active work are rejected when you save.
+                            </T>
                           </p>
                           <div className="mt-2 flex flex-col gap-1">
                             {current.steps
@@ -394,7 +423,7 @@ export function HarnessPlanSettings() {
                               }
                               onClick={() => void startNativeStep(step.id)}
                             >
-                              Start agent
+                              <T>Start agent</T>
                             </Button>
                             <Button
                               size="xs"
@@ -402,7 +431,7 @@ export function HarnessPlanSettings() {
                               disabled={busy}
                               onClick={() => void transition(step.id, "running")}
                             >
-                              Track manually
+                              <T>Track manually</T>
                             </Button>
                             <Button
                               size="xs"
@@ -410,7 +439,7 @@ export function HarnessPlanSettings() {
                               disabled={busy}
                               onClick={() => void transition(step.id, "cancelled")}
                             >
-                              Cancel
+                              <T>Cancel</T>
                             </Button>
                           </>
                         ) : null}
@@ -422,11 +451,13 @@ export function HarnessPlanSettings() {
                               disabled={busy}
                               onClick={() => void stopNativeStep(step.id)}
                             >
-                              Stop agent
+                              <T>Stop agent</T>
                             </Button>
                             <p className="text-xs text-muted-foreground">
-                              Stopping requests an interrupt; it does not unlock the checkout until
-                              the native run is safely finalized.
+                              <T>
+                                Stopping requests an interrupt; it does not unlock the checkout
+                                until the native run is safely finalized.
+                              </T>
                             </p>
                           </>
                         ) : null}
@@ -437,7 +468,7 @@ export function HarnessPlanSettings() {
                               disabled={busy}
                               onClick={() => void transition(step.id, "completed")}
                             >
-                              Mark complete
+                              <T>Mark complete</T>
                             </Button>
                             <Button
                               size="xs"
@@ -445,7 +476,7 @@ export function HarnessPlanSettings() {
                               disabled={busy}
                               onClick={() => void transition(step.id, "failed")}
                             >
-                              Mark failed
+                              <T>Mark failed</T>
                             </Button>
                             <Button
                               size="xs"
@@ -453,7 +484,7 @@ export function HarnessPlanSettings() {
                               disabled={busy}
                               onClick={() => void transition(step.id, "cancelled")}
                             >
-                              Cancel
+                              <T>Cancel</T>
                             </Button>
                           </>
                         ) : null}
@@ -464,7 +495,7 @@ export function HarnessPlanSettings() {
                             disabled={busy}
                             onClick={() => void transition(step.id, "pending")}
                           >
-                            Reset to pending
+                            <T>Reset to pending</T>
                           </Button>
                         ) : null}
                       </div>
@@ -476,7 +507,7 @@ export function HarnessPlanSettings() {
             {scope ? (
               <div className="flex flex-wrap gap-2">
                 <label className="flex flex-col gap-1" htmlFor="harness-plan-new-provider">
-                  Provider for new steps
+                  <T>Provider for new steps</T>
                   <select
                     id="harness-plan-new-provider"
                     className="rounded-md border bg-background p-2"
@@ -486,28 +517,30 @@ export function HarnessPlanSettings() {
                   >
                     {PLAN_PROVIDERS.map((provider) => (
                       <option key={provider.id} value={provider.id}>
-                        {provider.label}
+                        {planProviderLabel(provider.label)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="flex flex-col gap-1" htmlFor="harness-plan-new-model">
-                  Model for new steps (optional)
+                  <T>Model for new steps (optional)</T>
                   <Input
                     id="harness-plan-new-model"
                     value={newModel}
                     disabled={busy}
                     onChange={(event) => setNewModel(event.target.value)}
-                    placeholder="Provider default"
+                    placeholder={gt("Provider default")}
                   />
                 </label>
               </div>
             ) : null}
             {scope ? (
               <label className="flex flex-col gap-1" htmlFor="harness-plan-lines">
-                {current
-                  ? "Edit pending step titles (one per line)"
-                  : "New plan steps (one per line)"}
+                {current ? (
+                  <T>Edit pending step titles (one per line)</T>
+                ) : (
+                  <T>New plan steps (one per line)</T>
+                )}
                 <textarea
                   id="harness-plan-lines"
                   className="min-h-24 w-full rounded-md border bg-background p-2"
@@ -516,8 +549,8 @@ export function HarnessPlanSettings() {
                   onChange={(event) => setDraft(event.target.value)}
                   placeholder={
                     current
-                      ? "Select Load steps to edit the current plan"
-                      : "Research\nImplement\nTest"
+                      ? gt("Select Load steps to edit the current plan")
+                      : gt("Research\nImplement\nTest")
                   }
                 />
               </label>
@@ -530,7 +563,7 @@ export function HarnessPlanSettings() {
                   disabled={busy}
                   onClick={() => setDraft(current.steps.map((step) => step.title).join("\n"))}
                 >
-                  Load steps for editing
+                  <T>Load steps for editing</T>
                 </Button>
                 <Button
                   size="sm"
@@ -543,7 +576,7 @@ export function HarnessPlanSettings() {
                   }
                   onClick={() => void saveEdits()}
                 >
-                  Save plan revision
+                  <T>Save plan revision</T>
                 </Button>
               </div>
             ) : null}
@@ -553,18 +586,25 @@ export function HarnessPlanSettings() {
                 disabled={busy || lines.length === 0}
                 onClick={() => void createPlan()}
               >
-                Create plan
+                <T>Create plan</T>
               </Button>
             ) : null}
           </>
         )}
         {scope ? (
-          <section aria-label="Native checkout lease inspection" className="rounded-md border p-3">
-            <p className="font-medium">Checkout leases and crash review</p>
+          <section
+            aria-label={gt("Native checkout lease inspection")}
+            className="rounded-md border p-3"
+          >
+            <p className="font-medium">
+              <T>Checkout leases and crash review</T>
+            </p>
             <p className="text-xs text-muted-foreground">
-              Active records survive process restarts. A retained lease may indicate a live agent,
-              interrupted dispatch, or unresolved side effect. Verify native processes and the
-              working tree before attempting further writes.
+              <T>
+                Active records survive process restarts. A retained lease may indicate a live agent,
+                interrupted dispatch, or unresolved side effect. Verify native processes and the
+                working tree before attempting further writes.
+              </T>
             </p>
             <Button
               size="xs"
@@ -575,23 +615,39 @@ export function HarnessPlanSettings() {
                 plan.refresh();
               }}
             >
-              Refresh lease status
+              <T>Refresh lease status</T>
             </Button>
             {leases.error ? <p role="alert">{leases.error}</p> : null}
             {(leases.data?.length ?? 0) === 0 && !leases.isPending && !leases.error ? (
-              <p className="text-xs">No active checkout lease is recorded for this thread.</p>
+              <p className="text-xs">
+                <T>No active checkout lease is recorded for this thread.</T>
+              </p>
             ) : null}
             <ul className="flex flex-col gap-2">
               {leases.data?.map((lease) => (
                 <li key={lease.leaseId} className="rounded border p-2 text-xs">
-                  <p>Lease: {lease.leaseId}</p>
-                  <p>Checkout: {lease.checkoutPath}</p>
                   <p>
-                    Plan/step: {lease.planId} / {lease.stepId}
+                    <T>
+                      Lease: <Var>{lease.leaseId}</Var>
+                    </T>
                   </p>
-                  <p>Acquired: {lease.acquiredAt}</p>
+                  <p>
+                    <T>
+                      Checkout: <Var>{lease.checkoutPath}</Var>
+                    </T>
+                  </p>
+                  <p>
+                    <T>
+                      Plan/step: <Var>{lease.planId}</Var> / <Var>{lease.stepId}</Var>
+                    </T>
+                  </p>
+                  <p>
+                    <T>
+                      Acquired: <Var>{lease.acquiredAt}</Var>
+                    </T>
+                  </p>
                   <p className="text-muted-foreground">
-                    No force-release is offered: a native child may still be writing here.
+                    <T>No force-release is offered: a native child may still be writing here.</T>
                   </p>
                 </li>
               ))}

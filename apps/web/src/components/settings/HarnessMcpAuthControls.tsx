@@ -2,6 +2,8 @@ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentId, HarnessMcpAuthConfig, HarnessMcpAuthStatus } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { type MessageResolver } from "~/i18n/messages";
 import { usePreparedConnection } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { serverEnvironment } from "~/state/server";
@@ -10,21 +12,23 @@ import { readLocalApi } from "~/localApi";
 import { Button } from "../ui/button";
 import { mcpAuthCallbackBaseUrl } from "./mcpAuthOrigin";
 
-const stateLabel = (status: HarnessMcpAuthStatus): string => {
+const stateLabel = (status: HarnessMcpAuthStatus, resolve: MessageResolver): string => {
   switch (status.state) {
     case "not_configured":
-      return "This server does not use upstream sign-in.";
+      return resolve(msg("This server does not use upstream sign-in."));
     case "signed_out":
     case "needs_sign_in":
-      return "Not signed in.";
+      return resolve(msg("Not signed in."));
     case "signed_in":
-      return "Signed in.";
+      return resolve(msg("Signed in."));
     case "expired":
-      return "The sign-in expired. Sign in again.";
+      return resolve(msg("The sign-in expired. Sign in again."));
     case "unsupported_platform":
-      return "Sign-in needs the macOS keychain, which this environment does not have.";
+      return resolve(
+        msg("Sign-in needs the macOS keychain, which this environment does not have."),
+      );
     case "keychain_unavailable":
-      return "The keychain refused access to the stored credential.";
+      return resolve(msg("The keychain refused access to the stored credential."));
   }
 };
 
@@ -45,6 +49,8 @@ export function HarnessMcpAuthControls({
   onChange: (auth: HarnessMcpAuthConfig | undefined) => void;
   disabled?: boolean;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [flow, setFlow] = useState<{ flowId: string; authorizationUrl: string } | null>(null);
@@ -91,7 +97,7 @@ export function HarnessMcpAuthControls({
   const beginSignIn = async () => {
     if (redirectBaseUrl === null) {
       setMessage(
-        "This connection has no address a browser can reach. Connect directly to sign in.",
+        gt("This connection has no address a browser can reach. Connect directly to sign in."),
       );
       return;
     }
@@ -101,13 +107,13 @@ export function HarnessMcpAuthControls({
     try {
       const result = await start({ environmentId, input: { serverId, redirectBaseUrl } });
       if (result._tag !== "Success") {
-        setMessage("Could not start sign-in. Check the server address and your permissions.");
+        setMessage(gt("Could not start sign-in. Check the server address and your permissions."));
       } else {
         setFlow(result.value);
-        setMessage("Open the sign-in link below to finish in your browser.");
+        setMessage(gt("Open the sign-in link below to finish in your browser."));
       }
     } catch {
-      setMessage("Could not start sign-in.");
+      setMessage(gt("Could not start sign-in."));
     }
     setBusy(false);
   };
@@ -119,20 +125,22 @@ export function HarnessMcpAuthControls({
       const result = await cancel({ environmentId, input: { serverId, flowId: flow.flowId } });
       if (result._tag === "Success") {
         setFlow(null);
-        setMessage("Sign-in cancelled.");
+        setMessage(gt("Sign-in cancelled."));
       } else {
         // The flow is untouched, so the link stays usable and cancelling can be retried.
-        setMessage("Could not cancel the sign-in. Try again.");
+        setMessage(gt("Could not cancel the sign-in. Try again."));
       }
     } catch {
-      setMessage("Could not cancel the sign-in. Try again.");
+      setMessage(gt("Could not cancel the sign-in. Try again."));
     }
     setBusy(false);
   };
 
   const signOut = async () => {
     const confirmed = await requestConfirmDialog(
-      "Sign out of this MCP server? The stored credential is removed from the keychain, and everyone using this environment loses access. This only forgets it here; the server keeps its own record of the grant.",
+      gt(
+        "Sign out of this MCP server? The stored credential is removed from the keychain, and everyone using this environment loses access. This only forgets it here; the server keeps its own record of the grant.",
+      ),
       { variant: "destructive" },
     );
     if (confirmed !== true) return;
@@ -142,12 +150,12 @@ export function HarnessMcpAuthControls({
       setFlow(null);
       setMessage(
         result._tag === "Success"
-          ? "Signed out."
-          : "The credential could not be removed. It is still stored.",
+          ? gt("Signed out.")
+          : gt("The credential could not be removed. It is still stored."),
       );
       refreshStatus();
     } catch {
-      setMessage("Could not sign out.");
+      setMessage(gt("Could not sign out."));
     }
     setBusy(false);
   };
@@ -158,7 +166,7 @@ export function HarnessMcpAuthControls({
       await navigator.clipboard.writeText(flow.authorizationUrl);
       setCopied(true);
     } catch {
-      setMessage("Could not copy the link. Select it and copy it yourself.");
+      setMessage(gt("Could not copy the link. Select it and copy it yourself."));
     }
   };
 
@@ -166,7 +174,7 @@ export function HarnessMcpAuthControls({
     if (flow === null) return;
     const localApi = readLocalApi();
     if (localApi === undefined) {
-      setMessage("Open the link below yourself.");
+      setMessage(gt("Open the link below yourself."));
       return;
     }
     void localApi.shell.openExternal(flow.authorizationUrl);
@@ -184,33 +192,39 @@ export function HarnessMcpAuthControls({
             onChange(event.target.checked ? { kind: "upstream-oauth" } : undefined);
           }}
         />
-        Sign in to this server with OAuth
+        <T>Sign in to this server with OAuth</T>
       </label>
       {auth === undefined ? (
         <p className="text-xs text-muted-foreground">
-          Without sign-in T3 sends no credentials. A server that requires them reports that it needs
-          authentication and the call fails.
+          <T>
+            Without sign-in T3 sends no credentials. A server that requires them reports that it
+            needs authentication and the call fails.
+          </T>
         </p>
       ) : (
         <>
           <p className="text-sm">
-            {AsyncResult.isInitial(status)
-              ? "Checking sign-in state…"
-              : AsyncResult.isFailure(status)
-                ? "Could not read the sign-in state."
-                : current === null
-                  ? "Could not read the sign-in state."
-                  : stateLabel(current)}
+            {AsyncResult.isInitial(status) ? (
+              <T>Checking sign-in state…</T>
+            ) : AsyncResult.isFailure(status) ? (
+              <T>Could not read the sign-in state.</T>
+            ) : current === null ? (
+              <T>Could not read the sign-in state.</T>
+            ) : (
+              stateLabel(current, resolve)
+            )}
           </p>
           {AsyncResult.isFailure(status) ? (
             <Button size="sm" variant="secondary" onClick={() => refreshStatus()}>
-              Check again
+              <T>Check again</T>
             </Button>
           ) : null}
           {settled && current?.expiresAt !== undefined ? (
             <p className="text-xs text-muted-foreground">
-              Signed in until {new Date(current.expiresAt).toLocaleString()}. This credential
-              belongs to the whole environment, not to a personal account.
+              <T>
+                Signed in until <Var>{new Date(current.expiresAt).toLocaleString()}</Var>. This
+                credential belongs to the whole environment, not to a personal account.
+              </T>
             </p>
           ) : null}
           {!awaiting || flow === null ? null : (
@@ -225,11 +239,11 @@ export function HarnessMcpAuthControls({
               </a>
               <div className="flex gap-2">
                 <Button size="sm" variant="secondary" onClick={() => void copyLink()}>
-                  {copied ? "Copied" : "Copy link"}
+                  {copied ? <T>Copied</T> : <T>Copy link</T>}
                 </Button>
                 {readLocalApi() === undefined ? null : (
                   <Button size="sm" variant="secondary" onClick={openInBrowser}>
-                    Open in browser
+                    <T>Open in browser</T>
                   </Button>
                 )}
               </div>
@@ -243,11 +257,11 @@ export function HarnessMcpAuthControls({
                 disabled={busyNow || !canCancel}
                 onClick={() => void abandonSignIn()}
               >
-                Cancel sign-in
+                <T>Cancel sign-in</T>
               </Button>
             ) : (
               <Button size="sm" disabled={busyNow || !canStart} onClick={() => void beginSignIn()}>
-                {settled ? "Sign in again" : "Sign in"}
+                {settled ? <T>Sign in again</T> : <T>Sign in</T>}
               </Button>
             )}
             {current !== null && current.state !== "not_configured" ? (
@@ -257,7 +271,7 @@ export function HarnessMcpAuthControls({
                 disabled={busyNow || !canRevoke}
                 onClick={() => void signOut()}
               >
-                Sign out
+                <T>Sign out</T>
               </Button>
             ) : null}
           </div>

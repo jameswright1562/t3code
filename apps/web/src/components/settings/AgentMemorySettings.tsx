@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent } from "react";
+import { T, useGT, Var } from "gt-react";
 import type { HarnessMemoryEntry, HarnessMemoryBackup } from "@t3tools/contracts";
 
 import { serverEnvironment } from "~/state/server";
@@ -16,6 +17,7 @@ import { requestConfirmDialog } from "~/confirmDialog";
  * for approvals and mutations. Agent MCP credentials cannot call these RPCs.
  */
 export function AgentMemorySettings() {
+  const gt = useGT();
   const { target } = useSettingsScope();
   const environmentId = target?.environmentId ?? null;
   const projectId = target?.projectId ?? null;
@@ -128,7 +130,9 @@ export function AgentMemorySettings() {
     if (environmentId === null || scope === null) return;
     if (action === "forget") {
       const approved = await (requestConfirmDialog(
-        "Forget this memory? It will be excluded from future context. Its audit history is retained.",
+        gt(
+          "Forget this memory? It will be excluded from future context. Its audit history is retained.",
+        ),
       ) ?? Promise.resolve(false));
       if (!approved) return;
     }
@@ -143,12 +147,12 @@ export function AgentMemorySettings() {
             ? await forget(input)
             : await pin({ ...input, input: { ...input.input, pinned: !entry.pinned } });
       if (result._tag !== "Success") {
-        setMessage("The memory change was not saved. Check your settings permissions.");
+        setMessage(gt("The memory change was not saved. Check your settings permissions."));
       } else {
         memories.refresh();
       }
     } catch {
-      setMessage("The memory operation failed.");
+      setMessage(gt("The memory operation failed."));
     }
     setBusy(null);
   }
@@ -157,7 +161,7 @@ export function AgentMemorySettings() {
     if (environmentId === null || scope === null || editing === null) return;
     const content = editing.content.trim();
     if (!content || content.length > 100_000) {
-      setMessage("Revision must contain 1–100,000 characters.");
+      setMessage(gt("Revision must contain 1–100,000 characters."));
       return;
     }
     setBusy(editing.id);
@@ -174,14 +178,16 @@ export function AgentMemorySettings() {
         },
       });
       if (result._tag !== "Success") {
-        setMessage("Revision not saved. Refresh and check for a newer revision.");
+        setMessage(gt("Revision not saved. Refresh and check for a newer revision."));
       } else {
         setEditing(null);
         memories.refresh();
-        setMessage("Saved a verified revision. Original source and audit history are retained.");
+        setMessage(
+          gt("Saved a verified revision. Original source and audit history are retained."),
+        );
       }
     } catch {
-      setMessage("Memory revision failed.");
+      setMessage(gt("Memory revision failed."));
     }
     setBusy(null);
   }
@@ -193,7 +199,7 @@ export function AgentMemorySettings() {
     try {
       const result = await exportEntries({ environmentId, input: { scope } });
       if (result._tag !== "Success") {
-        setMessage("Memory export failed.");
+        setMessage(gt("Memory export failed."));
       } else {
         const blob = new Blob([JSON.stringify(result.value, null, 2)], {
           type: "application/json",
@@ -206,10 +212,10 @@ export function AgentMemorySettings() {
         link.click();
         link.remove();
         URL.revokeObjectURL(url);
-        setMessage("Exported selected live project memories. Audit history is not included.");
+        setMessage(gt("Exported selected live project memories. Audit history is not included."));
       }
     } catch {
-      setMessage("Memory export failed.");
+      setMessage(gt("Memory export failed."));
     }
     setBusy(null);
   }
@@ -221,7 +227,7 @@ export function AgentMemorySettings() {
     try {
       const result = await backupEntries({ environmentId, input: { scope } });
       if (result._tag !== "Success") {
-        setMessage("Full memory backup failed.");
+        setMessage(gt("Full memory backup failed."));
       } else {
         const blob = new Blob([JSON.stringify(result.value, null, 2)], {
           type: "application/json",
@@ -235,11 +241,13 @@ export function AgentMemorySettings() {
         link.remove();
         URL.revokeObjectURL(url);
         setMessage(
-          "Saved complete scoped memory backup, including audit, revisions, tombstones and project checkpoints.",
+          gt(
+            "Saved complete scoped memory backup, including audit, revisions, tombstones and project checkpoints.",
+          ),
         );
       }
     } catch {
-      setMessage("Full memory backup failed.");
+      setMessage(gt("Full memory backup failed."));
     }
     setBusy(null);
   }
@@ -249,11 +257,13 @@ export function AgentMemorySettings() {
     event.target.value = "";
     if (file === undefined || environmentId === null || scope === null) return;
     if (file.size > 16 * 1024 * 1024) {
-      setMessage("Backup exceeds the maximum 16 MiB size.");
+      setMessage(gt("Backup exceeds the maximum 16 MiB size."));
       return;
     }
     const approved = await (requestConfirmDialog(
-      "Restore this trusted project memory backup? Approved memories can enter future agent prompts. The import includes original provenance, deletions, checkpoints and audit history. Conflicts are rejected; existing records will not be overwritten.",
+      gt(
+        "Restore this trusted project memory backup? Approved memories can enter future agent prompts. The import includes original provenance, deletions, checkpoints and audit history. Conflicts are rejected; existing records will not be overwritten.",
+      ),
     ) ?? Promise.resolve(false));
     if (!approved) return;
     setBusy("restore");
@@ -263,37 +273,46 @@ export function AgentMemorySettings() {
       const result = await restoreEntries({ environmentId, input: { scope, backup } });
       if (result._tag !== "Success") {
         setMessage(
-          "Backup rejected. Check its checksum, project scope and existing record conflicts.",
+          gt("Backup rejected. Check its checksum, project scope and existing record conflicts."),
         );
       } else {
         memories.refresh();
         setMessage(
-          `Restored ${result.value.importedEntries} memories, ${result.value.importedEvents} audit events, and ${result.value.importedCheckpoints} checkpoints.`,
+          gt(
+            "Restored {memories} memories, {events} audit events, and {checkpoints} checkpoints.",
+            {
+              memories: result.value.importedEntries,
+              events: result.value.importedEvents,
+              checkpoints: result.value.importedCheckpoints,
+            },
+          ),
         );
       }
     } catch {
-      setMessage("Could not read or restore this backup JSON file.");
+      setMessage(gt("Could not read or restore this backup JSON file."));
     }
     setBusy(null);
   }
 
   return (
-    <SettingsSection id="agent-memory" title="Agent memory">
+    <SettingsSection id="agent-memory" title={gt("Agent memory")}>
       <p className="text-sm text-muted-foreground">
-        Verified memories survive agent sessions. Proposed memories are never trusted automatically.
-        Select a project, then choose project or thread memory to review.
+        <T>
+          Verified memories survive agent sessions. Proposed memories are never trusted
+          automatically. Select a project, then choose project or thread memory to review.
+        </T>
       </p>
       {projectId === null || environmentId === null ? (
         <p className="text-sm text-muted-foreground" role="status">
-          Select a project above to manage its memory.
+          <T>Select a project above to manage its memory.</T>
         </p>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-sm">
-              Memory scope
+              <T>Memory scope</T>
               <select
-                aria-label="Choose memory scope"
+                aria-label={gt("Choose memory scope")}
                 className="rounded-md border bg-background px-2 py-1"
                 value={memoryScopeType}
                 onChange={(event) => {
@@ -301,67 +320,69 @@ export function AgentMemorySettings() {
                   setEditing(null);
                 }}
               >
-                <option value="project">Selected project</option>
-                <option value="thread">Specific thread</option>
+                <option value="project">{gt("Selected project")}</option>
+                <option value="thread">{gt("Specific thread")}</option>
               </select>
             </label>
             {memoryScopeType === "thread" ? (
               <Input
-                aria-label="Thread ID for memories"
+                aria-label={gt("Thread ID for memories")}
                 value={threadId}
                 onChange={(event) => {
                   setThreadId(event.target.value);
                   setEditing(null);
                 }}
-                placeholder="Thread ID"
+                placeholder={gt("Thread ID")}
               />
             ) : null}
           </div>
           {memoryScopeType === "thread" && scope === null ? (
             <p role="status" className="text-sm text-muted-foreground">
-              Enter a thread ID to inspect its own memories, without promoting them to project
-              memory.
+              <T>
+                Enter a thread ID to inspect its own memories, without promoting them to project
+                memory.
+              </T>
             </p>
           ) : null}
           <div className="flex items-center gap-2">
             <Input
-              aria-label="Search memories in selected scope"
+              aria-label={gt("Search memories in selected scope")}
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
-              placeholder="Search content, type or source"
+              placeholder={gt("Search content, type or source")}
             />
             <Button
               variant="outline"
               disabled={busy !== null || scope === null}
               onClick={() => memories.refresh()}
             >
-              Refresh
+              <T>Refresh</T>
             </Button>
             <Button
               variant="outline"
               disabled={busy !== null || scope === null}
               onClick={() => void saveExport()}
             >
-              Export live JSON
+              <T>Export live JSON</T>
             </Button>
             <Button
               variant="outline"
               disabled={busy !== null || scope === null}
               onClick={() => void saveBackup()}
             >
-              Full backup
+              <T>Full backup</T>
             </Button>
           </div>
-          <div className="flex flex-wrap items-center gap-3" aria-label="Memory filters">
+          <div className="flex flex-wrap items-center gap-3" aria-label={gt("Memory filters")}>
             <label className="flex items-center gap-2 text-sm">
-              Kind
+              <T>Kind</T>
               <select
-                aria-label="Filter memories by kind"
+                aria-label={gt("Filter memories by kind")}
                 className="rounded-md border bg-background px-2 py-1"
                 value={kindFilter}
                 onChange={(event) => setKindFilter(event.target.value)}
               >
-                <option value="all">All kinds</option>
+                <option value="all">{gt("All kinds")}</option>
                 {[
                   "fact",
                   "decision",
@@ -380,17 +401,17 @@ export function AgentMemorySettings() {
               </select>
             </label>
             <label className="flex items-center gap-2 text-sm">
-              Verification
+              <T>Verification</T>
               <select
-                aria-label="Filter memories by verification"
+                aria-label={gt("Filter memories by verification")}
                 className="rounded-md border bg-background px-2 py-1"
                 value={verificationFilter}
                 onChange={(event) => setVerificationFilter(event.target.value)}
               >
-                <option value="all">All verification states</option>
-                <option value="proposed">Proposed</option>
-                <option value="verified">Verified</option>
-                <option value="user_confirmed">User confirmed</option>
+                <option value="all">{gt("All verification states")}</option>
+                <option value="proposed">{gt("Proposed")}</option>
+                <option value="verified">{gt("Verified")}</option>
+                <option value="user_confirmed">{gt("User confirmed")}</option>
               </select>
             </label>
             <label className="flex items-center gap-2 text-sm">
@@ -399,19 +420,24 @@ export function AgentMemorySettings() {
                 checked={pinnedOnly}
                 onChange={(event) => setPinnedOnly(event.target.checked)}
               />
-              Pinned only
+              <T>Pinned only</T>
             </label>
             <span aria-live="polite" className="text-xs text-muted-foreground">
-              {entries.length} matching of {memories.data?.length ?? 0} loaded
-              {(memories.data?.length ?? 0) >= 500 ? " (first 500 records)" : ""}
+              {gt("{matching} matching of {loaded} loaded{extra}", {
+                matching: entries.length,
+                loaded: memories.data?.length ?? 0,
+                extra: (memories.data?.length ?? 0) >= 500 ? " (first 500 records)" : "",
+              })}
             </span>
           </div>
           <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-            Restore complete memory backup for this {memoryScopeType}
+            <T>
+              Restore complete memory backup for this <Var>{memoryScopeType}</Var>
+            </T>
             <input
               type="file"
               accept="application/json,.json"
-              aria-label="Restore project memory backup"
+              aria-label={gt("Restore project memory backup")}
               disabled={busy !== null}
               onChange={(event) => void restoreBackup(event)}
             />
@@ -421,20 +447,26 @@ export function AgentMemorySettings() {
               {memories.error}
             </p>
           ) : null}
-          {memories.isPending ? <p role="status">Loading memories…</p> : null}
+          {memories.isPending ? (
+            <p role="status">
+              <T>Loading memories…</T>
+            </p>
+          ) : null}
           {entries.length === 0 && !memories.isPending ? (
-            <p className="text-sm text-muted-foreground">No matching memories.</p>
+            <p className="text-sm text-muted-foreground">
+              <T>No matching memories.</T>
+            </p>
           ) : null}
           <ul
             className="flex max-h-96 flex-col gap-2 overflow-y-auto"
-            aria-label="Memories in selected scope"
+            aria-label={gt("Memories in selected scope")}
           >
             {entries.map((entry) => (
               <li key={entry.id} className="rounded-md border p-3">
                 <div className="mb-1 flex items-center justify-between gap-2">
                   <span className="text-xs font-medium">
                     {entry.kind} · {entry.verification}
-                    {entry.pinned ? " · pinned" : ""}
+                    {entry.pinned ? gt(" · pinned") : ""}
                   </span>
                   <div className="flex gap-1">
                     {entry.verification === "proposed" ? (
@@ -443,7 +475,7 @@ export function AgentMemorySettings() {
                         disabled={busy !== null}
                         onClick={() => void mutate(entry, "confirm")}
                       >
-                        Approve
+                        <T>Approve</T>
                       </Button>
                     ) : null}
                     <Button
@@ -452,7 +484,7 @@ export function AgentMemorySettings() {
                       disabled={busy !== null}
                       onClick={() => setEditing({ id: entry.id, content: entry.content })}
                     >
-                      Edit
+                      <T>Edit</T>
                     </Button>
                     <Button
                       size="xs"
@@ -460,7 +492,7 @@ export function AgentMemorySettings() {
                       disabled={busy !== null}
                       onClick={() => void mutate(entry, "pin")}
                     >
-                      {entry.pinned ? "Unpin" : "Pin"}
+                      {entry.pinned ? <T>Unpin</T> : <T>Pin</T>}
                     </Button>
                     <Button
                       size="xs"
@@ -468,14 +500,14 @@ export function AgentMemorySettings() {
                       disabled={busy !== null}
                       onClick={() => void mutate(entry, "forget")}
                     >
-                      Forget
+                      <T>Forget</T>
                     </Button>
                   </div>
                 </div>
                 {editing?.id === entry.id ? (
                   <div className="flex flex-col gap-2">
                     <label className="text-xs" htmlFor={`edit-memory-${entry.id}`}>
-                      New memory revision
+                      <T>New memory revision</T>
                     </label>
                     <textarea
                       id={`edit-memory-${entry.id}`}
@@ -492,7 +524,7 @@ export function AgentMemorySettings() {
                         disabled={busy !== null}
                         onClick={() => void saveRevision()}
                       >
-                        Save revision
+                        <T>Save revision</T>
                       </Button>
                       <Button
                         size="xs"
@@ -500,7 +532,7 @@ export function AgentMemorySettings() {
                         disabled={busy !== null}
                         onClick={() => setEditing(null)}
                       >
-                        Cancel
+                        <T>Cancel</T>
                       </Button>
                     </div>
                   </div>
@@ -508,14 +540,16 @@ export function AgentMemorySettings() {
                   <p className="whitespace-pre-wrap break-words text-sm">{entry.content}</p>
                 )}
                 <p className="mt-1 break-all text-xs text-muted-foreground">
-                  Source: {entry.sourceRef} · {entry.sourceActor}
+                  <T>
+                    Source: <Var>{entry.sourceRef}</Var> · <Var>{entry.sourceActor}</Var>
+                  </T>
                 </p>
               </li>
             ))}
           </ul>
           <div className="flex flex-col gap-2 border-t pt-3">
             <label className="text-sm font-medium" htmlFor="harness-recovery-thread">
-              Inspect a saved thread checkpoint
+              <T>Inspect a saved thread checkpoint</T>
             </label>
             <Input
               id="harness-recovery-thread"
@@ -524,18 +558,18 @@ export function AgentMemorySettings() {
                 setThreadId(event.target.value);
                 setSelectedCheckpointId("");
               }}
-              placeholder="Thread ID"
+              placeholder={gt("Thread ID")}
             />
             {recovery.error ? <p role="alert">{recovery.error}</p> : null}
             {checkpointHistory.error ? <p role="alert">{checkpointHistory.error}</p> : null}
             {checkpointHistory.data?.truncated ? (
               <p className="text-xs text-muted-foreground">
-                Showing only the 30 most recent checkpoint records for this thread.
+                <T>Showing only the 30 most recent checkpoint records for this thread.</T>
               </p>
             ) : null}
             {(checkpointHistory.data?.checkpoints.length ?? 0) > 0 ? (
               <label className="flex flex-col gap-1 text-sm">
-                Select a saved checkpoint
+                <T>Select a saved checkpoint</T>
                 <select
                   className="rounded-md border bg-background px-2 py-1"
                   value={selectedCheckpoint?.id ?? ""}
@@ -543,47 +577,71 @@ export function AgentMemorySettings() {
                 >
                   {checkpointHistory.data?.checkpoints.map((saved) => (
                     <option key={saved.id} value={saved.id}>
-                      Checkpoint #{saved.sequence} · {saved.createdAt}
+                      {gt("Checkpoint #{sequence} · {createdAt}", {
+                        sequence: saved.sequence,
+                        createdAt: saved.createdAt,
+                      })}
                     </option>
                   ))}
                 </select>
               </label>
             ) : null}
             {recovery.data?.skippedInvalid ? (
-              <p role="status">Skipped {recovery.data.skippedInvalid} invalid checkpoint(s).</p>
+              <p role="status">
+                {gt("Skipped {count} invalid checkpoint(s).", {
+                  count: recovery.data.skippedInvalid,
+                })}
+              </p>
             ) : null}
             {selectedCheckpoint ? (
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-medium">
-                  Saved checkpoint #{selectedCheckpoint.sequence}
+                  <T>
+                    Saved checkpoint #<Var>{selectedCheckpoint.sequence}</Var>
+                  </T>
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Saved {selectedCheckpoint.createdAt}. This preview does not resume execution.
-                  External side effects and file revisions still require human review.
+                  <T>
+                    Saved <Var>{selectedCheckpoint.createdAt}</Var>. This preview does not resume
+                    execution. External side effects and file revisions still require human review.
+                  </T>
                 </p>
                 {savedPlanId !== null ? (
                   <div className="rounded-md border p-3 text-xs">
                     <p className="font-medium">
-                      Saved plan {savedPlanId} · revision {savedPlanRevision ?? "unknown"}
+                      <T>
+                        Saved plan <Var>{savedPlanId}</Var> · revision{" "}
+                        <Var>{savedPlanRevision === null ? gt("unknown") : savedPlanRevision}</Var>
+                      </T>
                     </p>
                     <p>
-                      Completed: {list(savedPlan?.completedStepIds).length} · Pending:{" "}
-                      {list(savedPlan?.pendingStepIds).length} · Active at capture:{" "}
-                      {list(savedPlan?.activeStepIds).length}
+                      <T>
+                        Completed: <Var>{list(savedPlan?.completedStepIds).length}</Var> · Pending:{" "}
+                        <Var>{list(savedPlan?.pendingStepIds).length}</Var> · Active at capture:{" "}
+                        <Var>{list(savedPlan?.activeStepIds).length}</Var>
+                      </T>
                     </p>
                     {list(savedPlan?.nextActions).length > 0 ? (
-                      <p>Next eligible action: {list(savedPlan?.nextActions).join(", ")}</p>
+                      <p>
+                        <T>
+                          Next eligible action: <Var>{list(savedPlan?.nextActions).join(", ")}</Var>
+                        </T>
+                      </p>
                     ) : null}
                     {currentPlan.error ? <p role="alert">{currentPlan.error}</p> : null}
                     {!currentPlan.isPending && !currentPlan.error ? (
                       currentPlan.data?.planId !== savedPlanId ||
                       currentPlan.data?.revision !== savedPlanRevision ? (
                         <p role="alert">
-                          Saved plan and current plan differ or are unavailable. Review before any
-                          manual continuation; do not replay steps automatically.
+                          <T>
+                            Saved plan and current plan differ or are unavailable. Review before any
+                            manual continuation; do not replay steps automatically.
+                          </T>
                         </p>
                       ) : (
-                        <p role="status">Saved plan revision matches current plan.</p>
+                        <p role="status">
+                          <T>Saved plan revision matches current plan.</T>
+                        </p>
                       )
                     ) : null}
                   </div>
@@ -591,24 +649,29 @@ export function AgentMemorySettings() {
                 {gitVerification.error ? <p role="alert">{gitVerification.error}</p> : null}
                 {gitVerification.data ? (
                   <p className="text-xs" role="status">
-                    Git safety: {gitVerification.data.status}: {gitVerification.data.reason}
-                    {gitVerification.data.savedHeadCommit ? (
-                      <> Saved HEAD: {gitVerification.data.savedHeadCommit.slice(0, 12)}.</>
-                    ) : null}
-                    {gitVerification.data.currentHeadCommit ? (
-                      <> Current HEAD: {gitVerification.data.currentHeadCommit.slice(0, 12)}.</>
-                    ) : null}
+                    {gt("Git safety: {status}: {reason}{savedHead}{currentHead}", {
+                      status: gitVerification.data.status,
+                      reason: gitVerification.data.reason,
+                      savedHead: gitVerification.data.savedHeadCommit
+                        ? ` Saved HEAD: ${gitVerification.data.savedHeadCommit.slice(0, 12)}.`
+                        : "",
+                      currentHead: gitVerification.data.currentHeadCommit
+                        ? ` Current HEAD: ${gitVerification.data.currentHeadCommit.slice(0, 12)}.`
+                        : "",
+                    })}
                   </p>
                 ) : null}
                 <pre
-                  aria-label="Saved checkpoint context JSON"
+                  aria-label={gt("Saved checkpoint context JSON")}
                   className="max-h-60 overflow-auto rounded-md border bg-muted/40 p-3 text-xs"
                 >
                   {JSON.stringify(selectedCheckpoint.checkpoint, null, 2)}
                 </pre>
               </div>
             ) : threadId.trim() && !recovery.isPending ? (
-              <p className="text-sm text-muted-foreground">No valid checkpoint for this thread.</p>
+              <p className="text-sm text-muted-foreground">
+                <T>No valid checkpoint for this thread.</T>
+              </p>
             ) : null}
           </div>
         </div>

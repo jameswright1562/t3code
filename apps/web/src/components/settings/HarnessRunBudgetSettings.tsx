@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { T, useGT } from "gt-react";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Button } from "../ui/button";
@@ -8,6 +9,7 @@ import { useSettingsScope } from "./SettingsScopeContext";
 
 /** Run-budget safety gate is enforced server-side before opening native sessions. */
 export function HarnessRunBudgetSettings() {
+  const gt = useGT();
   const { target } = useSettingsScope();
   const save = useAtomCommand(serverEnvironment.updateSettings);
   const saved = target?.settings?.harnessMaxRunsPerThread ?? 0;
@@ -26,7 +28,7 @@ export function HarnessRunBudgetSettings() {
     if (target === null) return;
     const cap = Number(draft);
     if (!Number.isSafeInteger(cap) || cap < 0 || cap > 1000 || !draft.trim()) {
-      setMessage("Use a whole number from 0 (unlimited) to 1,000.");
+      setMessage(gt("Use a whole number from 0 (unlimited) to 1,000."));
       return;
     }
     setBusy(true);
@@ -37,9 +39,11 @@ export function HarnessRunBudgetSettings() {
         input: { patch: { harnessMaxRunsPerThread: cap } },
       });
       if (result._tag === "Success") setEdit(null);
-      setMessage(result._tag === "Success" ? "Run limit saved." : "Could not save run limit.");
+      setMessage(
+        result._tag === "Success" ? gt("Run limit saved.") : gt("Could not save run limit."),
+      );
     } catch {
-      setMessage("Could not save run limit.");
+      setMessage(gt("Could not save run limit."));
     }
     setBusy(false);
   }
@@ -47,7 +51,7 @@ export function HarnessRunBudgetSettings() {
     if (target === null) return;
     const limit = Number(childDraft);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 32 || !childDraft.trim()) {
-      setMessage("Use a whole number from 1 to 32 for concurrent delegated children.");
+      setMessage(gt("Use a whole number from 1 to 32 for concurrent delegated children."));
       return;
     }
     setBusy(true);
@@ -60,31 +64,33 @@ export function HarnessRunBudgetSettings() {
       if (result._tag === "Success") setChildEdit(null);
       setMessage(
         result._tag === "Success"
-          ? "Child concurrency limit saved."
-          : "Could not save child limit.",
+          ? gt("Child concurrency limit saved.")
+          : gt("Could not save child limit."),
       );
     } catch {
-      setMessage("Could not save child limit.");
+      setMessage(gt("Could not save child limit."));
     }
     setBusy(false);
   }
   return (
-    <SettingsSection id="harness-run-budget" title="Agent run budgets">
+    <SettingsSection id="harness-run-budget" title={gt("Agent run budgets")}>
       <p className="text-sm text-muted-foreground">
-        Limit how many native provider runs may start in one thread. The limit also applies after
-        app restarts. When reached, T3 records a failed run instead of launching another provider
-        session. Direct app-created delegated children also have a concurrent limit. Native provider
-        subagents and token usage within a run are not yet capped.
+        <T>
+          Limit how many native provider runs may start in one thread. The limit also applies after
+          app restarts. When reached, T3 records a failed run instead of launching another provider
+          session. Direct app-created delegated children also have a concurrent limit. Native
+          provider subagents and token usage within a run are not yet capped.
+        </T>
       </p>
       {target === null ? (
         <p className="text-sm text-muted-foreground">
-          Select an environment to edit its run budget.
+          <T>Select an environment to edit its run budget.</T>
         </p>
       ) : (
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
             <label className="text-sm" htmlFor="harness-max-runs">
-              Maximum runs per thread
+              <T>Maximum runs per thread</T>
             </label>
             <Input
               id="harness-max-runs"
@@ -99,12 +105,12 @@ export function HarnessRunBudgetSettings() {
               }
             />
             <Button disabled={busy} onClick={() => void update()}>
-              {busy ? "Saving…" : "Save limit"}
+              {busy ? <T>Saving…</T> : <T>Save limit</T>}
             </Button>
           </div>
           <div className="flex items-center gap-3">
             <label className="text-sm" htmlFor="harness-max-children">
-              Max concurrent delegated children
+              <T>Max concurrent delegated children</T>
             </label>
             <Input
               id="harness-max-children"
@@ -119,14 +125,16 @@ export function HarnessRunBudgetSettings() {
               }
             />
             <Button disabled={busy} onClick={() => void updateChildLimit()}>
-              {busy ? "Saving…" : "Save child limit"}
+              {busy ? <T>Saving…</T> : <T>Save child limit</T>}
             </Button>
           </div>
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        0 disables the per-thread run cap; a value of 20 allows up to 20 runs on each thread. The
-        delegated child limit defaults to 4 per active parent run.
+        <T>
+          0 disables the per-thread run cap; a value of 20 allows up to 20 runs on each thread. The
+          delegated child limit defaults to 4 per active parent run.
+        </T>
       </p>
       {message ? (
         <p role="status" className="text-sm">

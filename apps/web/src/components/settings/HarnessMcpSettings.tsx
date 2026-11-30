@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { T, useGT } from "gt-react";
 import { validateHarnessMcpServer } from "@t3tools/shared/harnessMcp";
 import type {
   HarnessMcpAuthConfig,
@@ -16,6 +17,7 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { requestConfirmDialog } from "~/confirmDialog";
 
 export function HarnessMcpSettings() {
+  const gt = useGT();
   const { target } = useSettingsScope();
   const update = useAtomCommand(serverEnvironment.updateSettings);
   const settings = target?.settings;
@@ -85,11 +87,11 @@ export function HarnessMcpSettings() {
     if (target === null) return;
     const nextId = id.trim().toLowerCase();
     if (!/^[a-z][a-z0-9_-]{0,47}$/.test(nextId) || nextId.startsWith("t3-code")) {
-      setMessage("Choose a safe server ID (letters, digits, dash/underscore; not t3-code).");
+      setMessage(gt("Choose a safe server ID (letters, digits, dash/underscore; not t3-code)."));
       return;
     }
     if (!name.trim() || selectedProviders.length === 0) {
-      setMessage("Name the server and select at least one agent provider.");
+      setMessage(gt("Name the server and select at least one agent provider."));
       return;
     }
     if (transport === "http") {
@@ -102,15 +104,15 @@ export function HarnessMcpSettings() {
               ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname))
           )
         ) {
-          setMessage("Use HTTPS or a local HTTP endpoint.");
+          setMessage(gt("Use HTTPS or a local HTTP endpoint."));
           return;
         }
       } catch {
-        setMessage("Enter a valid HTTP(S) MCP URL.");
+        setMessage(gt("Enter a valid HTTP(S) MCP URL."));
         return;
       }
     } else if (!command.trim() || /[\r\n\x00]/.test(command)) {
-      setMessage("Enter a local executable (not a shell script pipeline).");
+      setMessage(gt("Enter a local executable (not a shell script pipeline)."));
       return;
     }
     const projectIds =
@@ -122,7 +124,7 @@ export function HarnessMcpSettings() {
             ? []
             : [target.projectId];
     if (projectScope === "selected" && projectIds.length === 0) {
-      setMessage("Select a project in Settings, or explicitly choose all projects.");
+      setMessage(gt("Select a project in Settings, or explicitly choose all projects."));
       return;
     }
     const entry: HarnessMcpServerConfig = {
@@ -162,15 +164,17 @@ export function HarnessMcpSettings() {
         input: { patch: { harnessMcpServers: changes } },
       });
       if (result._tag !== "Success") {
-        setMessage("Could not save MCP settings. Check your permissions.");
+        setMessage(gt("Could not save MCP settings. Check your permissions."));
       } else {
         setMessage(
-          "MCP configuration saved. New sessions see it, and T3 routes these servers for every selected provider.",
+          gt(
+            "MCP configuration saved. New sessions see it, and T3 routes these servers for every selected provider.",
+          ),
         );
         reset();
       }
     } catch {
-      setMessage("The MCP settings update failed.");
+      setMessage(gt("The MCP settings update failed."));
     }
     setBusy(false);
   };
@@ -194,11 +198,11 @@ export function HarnessMcpSettings() {
       });
       setMessage(
         result._tag === "Success"
-          ? "MCP sign-in setting saved."
-          : "Could not save this server's sign-in setting. Check your permissions.",
+          ? gt("MCP sign-in setting saved.")
+          : gt("Could not save this server's sign-in setting. Check your permissions."),
       );
     } catch {
-      setMessage("The MCP sign-in setting could not be saved.");
+      setMessage(gt("The MCP sign-in setting could not be saved."));
     }
     setBusy(false);
   };
@@ -206,7 +210,9 @@ export function HarnessMcpSettings() {
   const remove = async (serverId: string) => {
     if (target === null) return;
     const approved = await requestConfirmDialog(
-      "Remove this shared MCP server? New calls stop immediately, and idle connections close within a few minutes.",
+      gt(
+        "Remove this shared MCP server? New calls stop immediately, and idle connections close within a few minutes.",
+      ),
     );
     if (!approved) return;
     setBusy(true);
@@ -216,25 +222,30 @@ export function HarnessMcpSettings() {
         input: { patch: { harnessMcpServers: { [serverId]: null } } },
       });
       setMessage(
-        result._tag === "Success" ? "Removed MCP server." : "Could not remove MCP server.",
+        result._tag === "Success" ? gt("Removed MCP server.") : gt("Could not remove MCP server."),
       );
     } catch {
-      setMessage("Could not remove MCP server.");
+      setMessage(gt("Could not remove MCP server."));
     }
     setBusy(false);
   };
 
   return (
-    <SettingsSection id="harness-mcp" title="Shared MCP servers">
+    <SettingsSection id="harness-mcp" title={gt("Shared MCP servers")}>
       <p className="text-sm text-muted-foreground">
-        Add local stdio or remote HTTP MCP servers once, then choose which providers and projects
-        may use them. T3 connects to each server and exposes its tools through the built-in t3-code
-        MCP server, so every selected provider reaches them the same way, and the tool allowlist is
-        enforced by T3 before each call. HTTP authentication and OAuth are not supported yet, so
-        only configure servers that need no credentials. Never paste tokens into URLs or commands.
+        <T>
+          Add local stdio or remote HTTP MCP servers once, then choose which providers and projects
+          may use them. T3 connects to each server and exposes its tools through the built-in
+          t3-code MCP server, so every selected provider reaches them the same way, and the tool
+          allowlist is enforced by T3 before each call. HTTP authentication and OAuth are not
+          supported yet, so only configure servers that need no credentials. Never paste tokens into
+          URLs or commands.
+        </T>
       </p>
       {target === null ? (
-        <p role="status">Choose an environment above to manage MCP servers.</p>
+        <p role="status">
+          <T>Choose an environment above to manage MCP servers.</T>
+        </p>
       ) : (
         <div className="flex flex-col gap-4">
           <ul className="flex flex-col gap-2">
@@ -243,7 +254,7 @@ export function HarnessMcpSettings() {
                 <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">
-                      {config.name} ({serverId}) {config.enabled ? "" : "· disabled"}
+                      {config.name} ({serverId}){config.enabled ? "" : gt(" · disabled")}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
                       {config.transport === "http" ? config.url : config.command}
@@ -258,7 +269,7 @@ export function HarnessMcpSettings() {
                       disabled={busy}
                       onClick={() => edit(serverId, config)}
                     >
-                      Edit
+                      <T>Edit</T>
                     </Button>
                     <Button
                       size="xs"
@@ -266,7 +277,7 @@ export function HarnessMcpSettings() {
                       disabled={busy}
                       onClick={() => void remove(serverId)}
                     >
-                      Delete
+                      <T>Delete</T>
                     </Button>
                   </div>
                 </div>
@@ -284,26 +295,27 @@ export function HarnessMcpSettings() {
           </ul>
           <fieldset className="flex flex-col gap-3 rounded-md border p-3">
             <legend className="px-1 text-sm font-medium">
-              {editingId ? "Edit MCP server" : "Add MCP server"}
+              {editingId ? <T>Edit MCP server</T> : <T>Add MCP server</T>}
             </legend>
             <label className="text-xs" htmlFor="harness-mcp-id">
-              Server ID
+              <T>Server ID</T>
             </label>
             <Input
               id="harness-mcp-id"
               value={id}
               disabled={busy}
               onChange={(e) => setId(e.target.value)}
-              placeholder="e.g. figma"
+              placeholder={gt("e.g. figma")}
             />
             <label className="text-xs" htmlFor="harness-mcp-name">
-              Display name
+              <T>Display name</T>
             </label>
             <Input
               id="harness-mcp-name"
               value={name}
               disabled={busy}
               onChange={(e) => setName(e.target.value)}
+              // oxlint-disable-next-line t3code/no-untranslated-copy -- Example product name in placeholder.
               placeholder="Figma"
             />
             <div className="flex items-center gap-3">
@@ -313,7 +325,7 @@ export function HarnessMcpSettings() {
                   checked={transport === "http"}
                   onChange={() => setTransport("http")}
                 />{" "}
-                Remote HTTP
+                <T>Remote HTTP</T>
               </label>
               <label className="text-sm">
                 <input
@@ -321,7 +333,7 @@ export function HarnessMcpSettings() {
                   checked={transport === "stdio"}
                   onChange={() => setTransport("stdio")}
                 />{" "}
-                Local stdio
+                <T>Local stdio</T>
               </label>
               <label className="text-sm">
                 <input
@@ -329,13 +341,13 @@ export function HarnessMcpSettings() {
                   checked={enabled}
                   onChange={(e) => setEnabled(e.target.checked)}
                 />{" "}
-                Enabled
+                <T>Enabled</T>
               </label>
             </div>
             {transport === "http" ? (
               <>
                 <label className="text-xs" htmlFor="harness-mcp-url">
-                  MCP URL
+                  <T>MCP URL</T>
                 </label>
                 <Input
                   id="harness-mcp-url"
@@ -347,11 +359,13 @@ export function HarnessMcpSettings() {
             ) : (
               <>
                 <p className="text-xs text-muted-foreground">
-                  Local stdio executes with your operating-system permissions. Only configure
-                  trusted servers.
+                  <T>
+                    Local stdio executes with your operating-system permissions. Only configure
+                    trusted servers.
+                  </T>
                 </p>
                 <label className="text-xs" htmlFor="harness-mcp-command">
-                  Executable
+                  <T>Executable</T>
                 </label>
                 <Input
                   id="harness-mcp-command"
@@ -360,7 +374,7 @@ export function HarnessMcpSettings() {
                   placeholder="npx"
                 />
                 <label className="text-xs" htmlFor="harness-mcp-args">
-                  Arguments (one per line)
+                  <T>Arguments (one per line)</T>
                 </label>
                 <textarea
                   id="harness-mcp-args"
@@ -370,13 +384,15 @@ export function HarnessMcpSettings() {
                   placeholder={"-y\n@modelcontextprotocol/server-filesystem"}
                 />
                 <label className="text-xs" htmlFor="harness-mcp-cwd">
-                  Working directory (optional)
+                  <T>Working directory (optional)</T>
                 </label>
                 <Input id="harness-mcp-cwd" value={cwd} onChange={(e) => setCwd(e.target.value)} />
               </>
             )}
             <fieldset>
-              <legend className="text-sm">Allowed agent providers</legend>
+              <legend className="text-sm">
+                <T>Allowed agent providers</T>
+              </legend>
               <div className="mt-2 flex flex-wrap gap-3">
                 {availableProviderIds.map((providerId) => (
                   <label key={providerId} className="text-sm">
@@ -397,14 +413,16 @@ export function HarnessMcpSettings() {
               </div>
             </fieldset>
             <fieldset>
-              <legend className="text-sm">Project availability</legend>
+              <legend className="text-sm">
+                <T>Project availability</T>
+              </legend>
               <label className="mr-3 text-sm">
                 <input
                   type="radio"
                   checked={projectScope === "selected"}
                   onChange={() => setProjectScope("selected")}
                 />{" "}
-                Selected project
+                <T>Selected project</T>
               </label>
               <label className="text-sm">
                 <input
@@ -412,35 +430,39 @@ export function HarnessMcpSettings() {
                   checked={projectScope === "all"}
                   onChange={() => setProjectScope("all")}
                 />{" "}
-                All projects
+                <T>All projects</T>
               </label>
               {projectScope === "selected" ? (
                 <p className="text-xs text-muted-foreground">
-                  Uses existing saved project IDs when editing, or the currently selected project
-                  when adding.
+                  <T>
+                    Uses existing saved project IDs when editing, or the currently selected project
+                    when adding.
+                  </T>
                 </p>
               ) : null}
             </fieldset>
             <label className="text-xs" htmlFor="harness-mcp-allowed-tools">
-              Tool allowlist (optional, comma-separated)
+              <T>Tool allowlist (optional, comma-separated)</T>
             </label>
             <Input
               id="harness-mcp-allowed-tools"
               value={allowedTools}
               onChange={(e) => setAllowedTools(e.target.value)}
-              placeholder="e.g. search, read_file"
+              placeholder={gt("e.g. search, read_file")}
             />
             <p className="text-xs text-muted-foreground">
-              T3 enforces this list exactly before every call. Leave it empty to allow every tool
-              the server advertises; prefer a short list for risky servers.
+              <T>
+                T3 enforces this list exactly before every call. Leave it empty to allow every tool
+                the server advertises; prefer a short list for risky servers.
+              </T>
             </p>
             <div className="flex gap-2">
               <Button disabled={busy} onClick={() => void save()}>
-                {busy ? "Saving…" : "Save server"}
+                {busy ? <T>Saving…</T> : <T>Save server</T>}
               </Button>
               {editingId !== null ? (
                 <Button variant="outline" onClick={reset}>
-                  Cancel edit
+                  <T>Cancel edit</T>
                 </Button>
               ) : null}
             </div>
