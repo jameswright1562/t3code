@@ -2711,7 +2711,9 @@ export const layerWsRpc = (
             }).pipe(Effect.provideService(SqlClient.SqlClient, sql));
             yield* startup
               .enqueueCommand(
-                ThreadMessageIntake.dispatchCommand(command).pipe(Effect.provide(intakeContext)),
+                ThreadMessageIntake.dispatchCommand(command, {
+                  managesProviders: currentSession.scopes.includes(AuthProvidersManageScope),
+                }).pipe(Effect.provide(intakeContext)),
               )
               .pipe(
                 Effect.catchCause((cause) =>
@@ -2790,7 +2792,9 @@ export const layerWsRpc = (
               holdQueue: true,
             };
             yield* startup.enqueueCommand(
-              ThreadMessageIntake.dispatchCommand(command).pipe(Effect.provide(intakeContext)),
+              ThreadMessageIntake.dispatchCommand(command, {
+                managesProviders: currentSession.scopes.includes(AuthProvidersManageScope),
+              }).pipe(Effect.provide(intakeContext)),
             );
             return true;
           }).pipe(
