@@ -195,8 +195,10 @@ const upstreamJournal = [
 it.effect("keeps an upstream 96 journal and skips the ports it already ran", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* runMigrations();
-    // An upstream-origin database: upstream names at 81-96 and none of the fork's 97-100.
+    // Stop before fork 101–124 so replaying those ports against an upstream-96 journal
+    // can still create their schema. 97–100 wrap upstream 93–96 and must no-op.
+    yield* runMigrations({ toMigrationInclusive: 100 });
+    // An upstream-origin database: upstream names at 81-96 and none of the fork's 97+.
     yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 81`;
     for (const [id, name] of upstreamJournal) {
       yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (${id}, ${name})`;

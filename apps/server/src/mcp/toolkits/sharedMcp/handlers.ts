@@ -25,9 +25,7 @@ const wireCode = (code: FailureCode): OrchestratorMcpFailure["code"] => {
   }
 };
 
-const toMcpFailure = (
-  failure: SharedMcpFailure | OrchestratorMcpFailure,
-): OrchestratorMcpFailure =>
+const toMcpFailure = (failure: SharedMcpFailure | OrchestratorMcpFailure): OrchestratorMcpFailure =>
   failure._tag === "OrchestratorMcpFailure"
     ? failure
     : new OrchestratorMcpFailure({ code: wireCode(failure.code), message: failure.message });
