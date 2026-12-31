@@ -1,7 +1,7 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
-    "composite": true,
+    // No composite/declaration emit: harness RPCs make WsRpcGroup clients hit TS7056.
     "types": ["node"],
     "lib": ["ESNext", "esnext.disposable"]
   },

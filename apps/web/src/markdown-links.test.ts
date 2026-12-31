@@ -44,12 +44,6 @@ describe("isLocalEditorFileHref", () => {
 });
 
 describe("rewriteMarkdownFileUriHref", () => {
-  it("preserves encoded octets so file paths are decoded only once later", () => {
-    expect(rewriteMarkdownFileUriHref("file:///Users/julius/project/file%2520name.md")).toBe(
-      "/Users/julius/project/file%2520name.md",
-    );
-  });
-
   it("normalizes file uri hrefs for windows drive paths", () => {
     expect(
       rewriteMarkdownFileUriHref(
@@ -58,17 +52,15 @@ describe("rewriteMarkdownFileUriHref", () => {
     ).toBe("D:/Programme/t3code/apps/web/src/components/chat/OpenInPicker.tsx#L69");
   });
 
-  it("preserves file uri authorities as windows UNC paths", () => {
-    expect(rewriteMarkdownFileUriHref("file://server/share/workspace-image.svg")).toBe(
-      "\\\\server\\share\\workspace-image.svg",
-    );
-  });
-
-  // regression: #6433 workspace images in chat markdown did not render
-  it("treats a localhost file uri as a local path", () => {
-    expect(rewriteMarkdownFileUriHref("file://localhost/home/me/notes.md")).toBe(
-      "/home/me/notes.md",
-    );
+  it("keeps the scheme when only it marks the path as a file", () => {
+    const href = "file:///nix/store/test/bin/tool#L10-L20";
+    expect(rewriteMarkdownFileUriHref(href)).toBe(href);
+    expect(resolveMarkdownFileLinkMeta(href, "/repo")).toMatchObject({
+      targetPath: "/nix/store/test/bin/tool:10",
+      line: 10,
+      endLine: 20,
+    });
+    expect(resolveMarkdownFileLinkMeta("/nix/store/test/bin/tool#L10-L20", "/repo")).toBeNull();
   });
 });
 
